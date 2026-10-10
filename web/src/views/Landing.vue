@@ -91,9 +91,8 @@ interface Card {
   // P8.98：右上访问渠道标签（匿名 / 限时匿名 / 访问码 / 账号，按配置组合）+ 悬停说明
   accessTag: string;
   accessTagTitle: string;
-  // P8.94：开放周期文案（meta 行）+ P8.96 注记（限时匿名时段外 / 无匿名时显示）
+  // P8.94：开放周期文案（meta 行，右对齐）
   accessPeriod: string;
-  accessNote: string;
   // P8.25：控制台配置的 Element Plus 图标名（P8.11 遗留 emoji 自动映射）；空 = 按协议取默认 SVG
   iconName: string;
 }
@@ -122,36 +121,25 @@ function anonPeriodText(w: AgentItem["anon_window"]): string {
   return t;
 }
 
-// P8.97：注记派生——按实际开关给出「谁还能用」（防「不能用」误解；全关 = 仅管理）
-function accessNoteFor(a: AgentItem): string {
-  if (a.allow_user && a.allow_code) return "登录 / 访问码可用";
-  if (a.allow_code) return "访问码可用";
-  if (a.allow_user) return "登录可用";
-  return "仅管理可用";
-}
-
 // P8.98：右上访问渠道标签（匿名 / 限时匿名 / 访问码 / 账号，按智能体配置组合）+ 周期 / 注记 / 悬停说明
-function accessTagMeta(a: AgentItem): { tag: string; title: string; period: string; note: string } {
+function accessTagMeta(a: AgentItem): { tag: string; title: string; period: string } {
   const parts: string[] = [];
   if (a.allow_anon) parts.push(a.anon_window ? "限时匿名" : "匿名");
   if (a.allow_code) parts.push("访问码");
   if (a.allow_user) parts.push("账号");
-  const tag = parts.length ? parts.join("/") : "仅管理";
+  const tag = parts.length ? parts.join(" / ") : "仅管理";
   const period = a.allow_anon && a.anon_window ? anonPeriodText(a.anon_window) : "";
   let title: string;
   if (a.allow_anon && a.anon_window) {
     title = anonOpenNow(a.anon_window)
       ? "匿名开放时段：" + period
-      : "当前不在匿名开放时段（" + period + "）；" + accessNoteFor(a) + "不受时段限制";
+      : "当前不在匿名开放时段（" + period + "）；访问码 / 账号不受时段限制";
   } else if (a.allow_anon) {
     title = "匿名可直接使用";
   } else {
     title = "开放渠道：" + tag;
   }
-  const note = a.allow_anon
-    ? (a.anon_window && !anonOpenNow(a.anon_window) ? accessNoteFor(a) : "")
-    : accessNoteFor(a);
-  return { tag, title, period, note };
+  return { tag, title, period };
 }
 
 // P8.9：当前主体是否可进入该智能体（与服务端 agentAllows 同矩阵；P8.94 含开放时段）
@@ -173,7 +161,7 @@ const cards = computed<Card[]>(() => agents.value.slice(0, 4).map((a, i) => {
     key: a.id, name: a.name, desc: a.description || "（暂无描述）",
     tag: p.label, tagCls: p.cls, icon: p.icon,
     href: "/agents/" + a.code, isDefault: i === 0,
-    accessTag: am.tag, accessTagTitle: am.title, accessPeriod: am.period, accessNote: am.note,
+    accessTag: am.tag, accessTagTitle: am.title, accessPeriod: am.period,
     iconName: normalizeAgentIcon(a.icon)
   };
 }));
@@ -592,7 +580,7 @@ onBeforeUnmount(() => {
               <span v-if="c.isDefault" class="lp-def-mark">默认智能体</span>
             </div>
             <p class="lp-agent-desc">{{ c.desc }}</p>
-            <div class="lp-agent-meta"><span v-if="c.accessPeriod" class="lp-access-period">{{ c.accessPeriod }}<span v-if="c.accessNote" class="lp-access-note"> · {{ c.accessNote }}</span></span><span v-else-if="c.accessNote" class="lp-access-note">{{ c.accessNote }}</span></div>
+            <div class="lp-agent-meta"><span v-if="c.accessPeriod" class="lp-access-period">{{ c.accessPeriod }}</span></div>
             <div class="lp-agent-foot">
               <span class="lp-tag" :class="c.tagCls">{{ c.tag }}</span>
               <span class="lp-agent-go">进入 <span class="lp-arrow" v-html="ICONS.arrowR"></span></span>

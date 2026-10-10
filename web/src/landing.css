@@ -350,10 +350,9 @@
 .lp-tag.t-gen  { color: var(--lp-tag-gen);  background: var(--lp-tag-gen-bg); }
 .lp-tag.t-access { color: var(--lp-tag-access); background: var(--lp-tag-access-bg); }
 /* P8.98：右上渠道标签复用 .lp-tag 胶囊（t-access 配色） */
-/* P8.94 开放周期文案；P8.97：周期 + 注记移到描述下方独立 meta 行（全宽右对齐，顶区恒一行 → 卡片名称对齐） */
+/* P8.94 开放周期文案；P8.97：移到描述下方独立 meta 行（全宽右对齐，顶区恒一行 → 卡片名称对齐） */
 .lp-agent-meta { min-height: 18px; padding-top: 6px; text-align: right; font-size: 12px; line-height: 18px; color: var(--lp-dim); }
 .lp-access-period { font-size: 12px; line-height: 18px; color: var(--lp-dim); }
-.lp-access-note { color: var(--lp-tag-gen); }
 .lp-agent-name { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 700; flex-wrap: wrap; }
 .lp-def-mark {
   font-size: 11px; font-weight: 500; color: var(--lp-accent);
