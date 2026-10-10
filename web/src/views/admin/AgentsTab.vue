@@ -71,12 +71,8 @@ const form = reactive({
   anon_day_end: "", // P8.93 每日时段止（HH:MM，空 = 全天）
   config: { url: "", api_key: "", chat_id: "", model: "", body: "", user: "" }
 });
-// P8.93 每日时段选项（00:00–23:30，30 分钟步长）
-const winHours = computed(() => {
-  const a: string[] = [];
-  for (let h = 0; h < 24; h++) for (const m of [0, 30]) a.push(String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0"));
-  return a;
-});
+// P8.100 每日时段下拉：Element Plus el-time-select 无 items 属性（选项由 start/end/step 生成，
+// 缺省 09:00–18:00，即 P8.93 下拉只能选 9 点至 18 点的根因）→ 模板显式 start="00:00" end="23:30" step="00:30"
 const fields = computed(() => CFG_FIELDS[form.protocol] || []);
 // P8.81: 全局配置值（admin 专用，GET /api/config 已含真实值）：
 // 用于「继承全局/未配置」标识 + 表单中留空（继承）字段以 placeholder 回显上层值；
@@ -411,9 +407,9 @@ onMounted(load);
                   <template v-if="form.anon_mode === 'period'">
                     <el-date-picker v-model="form.anon_range" type="daterange" value-format="YYYY-MM-DD"
                       start-placeholder="开始日期" end-placeholder="结束日期" size="small" style="width: 250px" />
-                    <el-time-select v-model="form.anon_day_start" :items="winHours" placeholder="全天（开始）" size="small" clearable style="width: 128px" />
+                    <el-time-select v-model="form.anon_day_start" start="00:00" end="23:30" step="00:30" placeholder="全天（开始）" size="small" clearable style="width: 128px" />
                     <span class="at-win-sep">至</span>
-                    <el-time-select v-model="form.anon_day_end" :items="winHours" placeholder="全天（结束）" size="small" clearable style="width: 128px" />
+                    <el-time-select v-model="form.anon_day_end" start="00:00" end="23:30" step="00:30" placeholder="全天（结束）" size="small" clearable style="width: 128px" />
                   </template>
                 </div>
                 <p class="at-sec-note">开放时段之外的匿名访客无法查看/使用该智能体；访问码与登录用户按各自开关不受时段影响。日期与时间均按服务器本地时区。</p>
