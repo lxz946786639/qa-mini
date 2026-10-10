@@ -357,8 +357,9 @@
 .lp-access.lp-access-open     { color: var(--lp-access-open);     background: var(--lp-access-open-bg); }
 .lp-access.lp-access-internal { color: var(--lp-access-internal); background: var(--lp-access-internal-bg); }
 .lp-access.lp-access-window   { color: var(--lp-access-window);   background: var(--lp-access-window-bg); }
-/* P8.94 开放周期文案（P8.95：独占一行右对齐，防穿透卡片） */
+/* P8.94 开放周期文案（P8.95：独占一行右对齐，防穿透卡片）；P8.96 附加提示（限时开放 = 登录/码可用） */
 .lp-access-period { font-size: 12px; line-height: 18px; color: var(--lp-dim); flex-basis: 100%; text-align: right; }
+.lp-access-note { color: var(--lp-access-window); }
 .lp-agent-name { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 700; flex-wrap: wrap; }
 .lp-def-mark {
   font-size: 11px; font-weight: 500; color: var(--lp-accent);
