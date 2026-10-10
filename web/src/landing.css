@@ -347,7 +347,7 @@
 .lp-agent-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .lp-agent-ic { display: inline-flex; color: var(--lp-accent); }
 .lp-agent-ic svg { width: 30px; height: 30px; }
-.lp-tags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 38px); }
+.lp-tags { display: inline-flex; align-items: center; gap: 6px; }
 .lp-tag { font-size: 12px; line-height: 18px; padding: 0 10px; border-radius: 999px; white-space: nowrap; }
 .lp-tag.t-kn   { color: var(--lp-tag-kn);   background: var(--lp-tag-kn-bg); }
 .lp-tag.t-orch { color: var(--lp-tag-orch); background: var(--lp-tag-orch-bg); }
@@ -357,8 +357,9 @@
 .lp-access.lp-access-open     { color: var(--lp-access-open);     background: var(--lp-access-open-bg); }
 .lp-access.lp-access-internal { color: var(--lp-access-internal); background: var(--lp-access-internal-bg); }
 .lp-access.lp-access-window   { color: var(--lp-access-window);   background: var(--lp-access-window-bg); }
-/* P8.94 开放周期文案（P8.95：独占一行右对齐，防穿透卡片）；P8.96 附加提示（限时开放 = 登录/码可用） */
-.lp-access-period { font-size: 12px; line-height: 18px; color: var(--lp-dim); flex-basis: 100%; text-align: right; }
+/* P8.94 开放周期文案；P8.97：周期 + 注记移到描述下方独立 meta 行（全宽右对齐，顶区恒一行 → 卡片名称对齐） */
+.lp-agent-meta { min-height: 18px; padding-top: 6px; text-align: right; font-size: 12px; line-height: 18px; color: var(--lp-dim); }
+.lp-access-period { font-size: 12px; line-height: 18px; color: var(--lp-dim); }
 .lp-access-note { color: var(--lp-access-window); }
 .lp-agent-name { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 700; flex-wrap: wrap; }
 .lp-def-mark {

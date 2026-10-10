@@ -123,6 +123,14 @@ function anonPeriodText(w: AgentItem["anon_window"]): string {
   return t;
 }
 
+// P8.97：注记派生——按实际开关给出「谁还能用」（防「不能用」误解；全关 = 仅管理）
+function accessNoteFor(a: AgentItem): string {
+  if (a.allow_user && a.allow_code) return "登录 / 访问码可用";
+  if (a.allow_code) return "访问码可用";
+  if (a.allow_user) return "登录可用";
+  return "仅管理可用";
+}
+
 // P8.94：访问徽标（开放 = 匿名可用；内部 = 需登录/访问码/仅管理）+ 开放周期（P8.93）
 function accessBadge(a: AgentItem): { label: string; cls: string; period: string; title: string; note: string } {
   if (a.allow_anon) {
@@ -130,9 +138,10 @@ function accessBadge(a: AgentItem): { label: string; cls: string; period: string
     if (!a.anon_window) return { label: "开放", cls: "lp-access-open", period, title: "匿名可直接使用", note: "" };
     return anonOpenNow(a.anon_window)
       ? { label: "开放", cls: "lp-access-open", period, title: "匿名开放时段：" + period + "（登录用户 / 访问码不受时段限制）", note: "" }
-      : { label: "限时开放", cls: "lp-access-window", period, title: "当前不在匿名开放时段（" + period + "）；登录用户 / 访问码仍可使用", note: "登录 / 访问码可用" };
+      : { label: "限时开放", cls: "lp-access-window", period, title: "当前不在匿名开放时段（" + period + "）；" + accessNoteFor(a), note: accessNoteFor(a) };
   }
-  return { label: "内部", cls: "lp-access-internal", period: "", title: "需登录或访问码", note: "" };
+  const note = accessNoteFor(a);
+  return { label: "内部", cls: "lp-access-internal", period: "", title: "需登录或访问码", note };
 }
 
 // P8.9：当前主体是否可进入该智能体（与服务端 agentAllows 同矩阵；P8.94 含开放时段）
@@ -567,7 +576,6 @@ onBeforeUnmount(() => {
               <span class="lp-tags">
                 <span class="lp-tag" :class="c.tagCls">{{ c.tag }}</span>
                 <span v-if="c.access" class="lp-access" :class="c.accessCls" :title="c.accessTitle">{{ c.access }}</span>
-                <span v-if="c.accessPeriod" class="lp-access-period">{{ c.accessPeriod }}<span v-if="c.accessNote" class="lp-access-note"> · {{ c.accessNote }}</span></span>
               </span>
             </div>
             <div class="lp-agent-name">
@@ -575,6 +583,7 @@ onBeforeUnmount(() => {
               <span v-if="c.isDefault" class="lp-def-mark">默认智能体</span>
             </div>
             <p class="lp-agent-desc">{{ c.desc }}</p>
+            <div class="lp-agent-meta"><span v-if="c.accessPeriod" class="lp-access-period">{{ c.accessPeriod }}<span v-if="c.accessNote" class="lp-access-note"> · {{ c.accessNote }}</span></span><span v-else-if="c.accessNote" class="lp-access-note">{{ c.accessNote }}</span></div>
             <span class="lp-agent-go">进入工作区 <span class="lp-arrow" v-html="ICONS.arrowR"></span></span>
           </div>
         </div>
