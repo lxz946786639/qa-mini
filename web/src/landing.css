@@ -31,9 +31,7 @@
   --lp-tag-orch: #A78BFA;   --lp-tag-orch-bg: rgba(167, 139, 250, 0.14);
   --lp-tag-gen: #FBBF24;    --lp-tag-gen-bg: rgba(251, 191, 36, 0.13);
   /* P8.9 访问徽标（P8.94 起：开放 / 未开放 / 内部 + 开放周期） */
-  --lp-access-open: #34D399;   --lp-access-open-bg: rgba(52, 211, 153, 0.14);
-  --lp-access-window: #FBBF24;  --lp-access-window-bg: rgba(251, 191, 36, 0.13);
-  --lp-access-internal: #9CA3AF; --lp-access-internal-bg: rgba(156, 163, 175, 0.14);
+  --lp-tag-access: #38BDF8;   --lp-tag-access-bg: rgba(56, 189, 248, 0.14);
 }
 :root[data-theme="light"] {
   --lp-bg: #FFFFFF;
@@ -55,9 +53,7 @@
   --lp-tag-kn: #0284C7;     --lp-tag-kn-bg: rgba(2, 132, 199, 0.10);
   --lp-tag-orch: #6D28D9;   --lp-tag-orch-bg: rgba(109, 40, 217, 0.08);
   --lp-tag-gen: #B45309;    --lp-tag-gen-bg: rgba(180, 83, 9, 0.10);
-  --lp-access-open: #059669;   --lp-access-open-bg: rgba(5, 150, 105, 0.12);
-  --lp-access-window: #B45309;  --lp-access-window-bg: rgba(180, 83, 9, 0.10);
-  --lp-access-internal: #6B7280; --lp-access-internal-bg: rgba(107, 114, 128, 0.12);
+  --lp-tag-access: #0369A1;   --lp-tag-access-bg: rgba(3, 105, 161, 0.10);
 }
 
 /* ---------- 页面壳 ---------- */
@@ -352,21 +348,19 @@
 .lp-tag.t-kn   { color: var(--lp-tag-kn);   background: var(--lp-tag-kn-bg); }
 .lp-tag.t-orch { color: var(--lp-tag-orch); background: var(--lp-tag-orch-bg); }
 .lp-tag.t-gen  { color: var(--lp-tag-gen);  background: var(--lp-tag-gen-bg); }
-/* P8.9：访问控制徽标（与协议标签同形，按访问方式着色） */
-.lp-access { font-size: 12px; line-height: 18px; padding: 0 10px; border-radius: 999px; white-space: nowrap; }
-.lp-access.lp-access-open     { color: var(--lp-access-open);     background: var(--lp-access-open-bg); }
-.lp-access.lp-access-internal { color: var(--lp-access-internal); background: var(--lp-access-internal-bg); }
-.lp-access.lp-access-window   { color: var(--lp-access-window);   background: var(--lp-access-window-bg); }
+.lp-tag.t-access { color: var(--lp-tag-access); background: var(--lp-tag-access-bg); }
+/* P8.98：右上渠道标签复用 .lp-tag 胶囊（t-access 配色） */
 /* P8.94 开放周期文案；P8.97：周期 + 注记移到描述下方独立 meta 行（全宽右对齐，顶区恒一行 → 卡片名称对齐） */
 .lp-agent-meta { min-height: 18px; padding-top: 6px; text-align: right; font-size: 12px; line-height: 18px; color: var(--lp-dim); }
 .lp-access-period { font-size: 12px; line-height: 18px; color: var(--lp-dim); }
-.lp-access-note { color: var(--lp-access-window); }
+.lp-access-note { color: var(--lp-tag-gen); }
 .lp-agent-name { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 700; flex-wrap: wrap; }
 .lp-def-mark {
   font-size: 11px; font-weight: 500; color: var(--lp-accent);
   border: 1px solid var(--lp-accent); border-radius: 999px; padding: 0 7px; line-height: 17px; white-space: nowrap;
 }
 .lp-agent-desc { flex: 1; margin: 0; color: var(--lp-dim); font-size: 13px; line-height: 1.55; }
+.lp-agent-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; margin-top: 4px; }
 .lp-agent-go { display: inline-flex; align-items: center; gap: 6px; color: var(--lp-accent); font-size: 13px; font-weight: 600; }
 .lp-agent-go .lp-arrow { display: inline-flex; }
 .lp-agent-go .lp-arrow svg { width: 15px; height: 15px; transition: transform 0.18s; }

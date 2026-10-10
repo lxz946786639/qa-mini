@@ -88,12 +88,11 @@ interface Card {
   icon: string;
   href: string;
   isDefault: boolean;
-  // P8.94/P8.95：访问徽标（开放 / 限时开放 / 内部）+ 开放周期文案（P8.93 时段）+ 悬停说明
-  access: string;
-  accessCls: string;
+  // P8.98：右上访问渠道标签（匿名 / 限时匿名 / 访问码 / 账号，按配置组合）+ 悬停说明
+  accessTag: string;
+  accessTagTitle: string;
+  // P8.94：开放周期文案（meta 行）+ P8.96 注记（限时匿名时段外 / 无匿名时显示）
   accessPeriod: string;
-  accessTitle: string;
-  // P8.96：周期行附加提示（限时开放 = 登录 / 访问码可用，防「不能用」误解）
   accessNote: string;
   // P8.25：控制台配置的 Element Plus 图标名（P8.11 遗留 emoji 自动映射）；空 = 按协议取默认 SVG
   iconName: string;
@@ -131,17 +130,28 @@ function accessNoteFor(a: AgentItem): string {
   return "仅管理可用";
 }
 
-// P8.94：访问徽标（开放 = 匿名可用；内部 = 需登录/访问码/仅管理）+ 开放周期（P8.93）
-function accessBadge(a: AgentItem): { label: string; cls: string; period: string; title: string; note: string } {
-  if (a.allow_anon) {
-    const period = anonPeriodText(a.anon_window || null);
-    if (!a.anon_window) return { label: "开放", cls: "lp-access-open", period, title: "匿名可直接使用", note: "" };
-    return anonOpenNow(a.anon_window)
-      ? { label: "开放", cls: "lp-access-open", period, title: "匿名开放时段：" + period + "（登录用户 / 访问码不受时段限制）", note: "" }
-      : { label: "限时开放", cls: "lp-access-window", period, title: "当前不在匿名开放时段（" + period + "）；" + accessNoteFor(a), note: accessNoteFor(a) };
+// P8.98：右上访问渠道标签（匿名 / 限时匿名 / 访问码 / 账号，按智能体配置组合）+ 周期 / 注记 / 悬停说明
+function accessTagMeta(a: AgentItem): { tag: string; title: string; period: string; note: string } {
+  const parts: string[] = [];
+  if (a.allow_anon) parts.push(a.anon_window ? "限时匿名" : "匿名");
+  if (a.allow_code) parts.push("访问码");
+  if (a.allow_user) parts.push("账号");
+  const tag = parts.length ? parts.join("/") : "仅管理";
+  const period = a.allow_anon && a.anon_window ? anonPeriodText(a.anon_window) : "";
+  let title: string;
+  if (a.allow_anon && a.anon_window) {
+    title = anonOpenNow(a.anon_window)
+      ? "匿名开放时段：" + period
+      : "当前不在匿名开放时段（" + period + "）；" + accessNoteFor(a) + "不受时段限制";
+  } else if (a.allow_anon) {
+    title = "匿名可直接使用";
+  } else {
+    title = "开放渠道：" + tag;
   }
-  const note = accessNoteFor(a);
-  return { label: "内部", cls: "lp-access-internal", period: "", title: "需登录或访问码", note };
+  const note = a.allow_anon
+    ? (a.anon_window && !anonOpenNow(a.anon_window) ? accessNoteFor(a) : "")
+    : accessNoteFor(a);
+  return { tag, title, period, note };
 }
 
 // P8.9：当前主体是否可进入该智能体（与服务端 agentAllows 同矩阵；P8.94 含开放时段）
@@ -158,12 +168,12 @@ function allowedFor(a: AgentItem): boolean {
 // 不再有前端示例卡）；P8.25：图标优先用控制台配置的 EP 图标名（遗留 emoji 自动映射），空 = 协议默认 SVG
 const cards = computed<Card[]>(() => agents.value.slice(0, 4).map((a, i) => {
   const p = PROTO[a.protocol] || PROTO.generic;
-  const ab = accessBadge(a);
+  const am = accessTagMeta(a);
   return {
     key: a.id, name: a.name, desc: a.description || "（暂无描述）",
     tag: p.label, tagCls: p.cls, icon: p.icon,
     href: "/agents/" + a.code, isDefault: i === 0,
-    access: ab.label, accessCls: ab.cls, accessPeriod: ab.period, accessTitle: ab.title, accessNote: ab.note,
+    accessTag: am.tag, accessTagTitle: am.title, accessPeriod: am.period, accessNote: am.note,
     iconName: normalizeAgentIcon(a.icon)
   };
 }));
@@ -574,8 +584,7 @@ onBeforeUnmount(() => {
               <span v-if="c.iconName" class="lp-agent-ic"><el-icon :size="30"><component :is="agentIconComponent(c.iconName)" /></el-icon></span>
               <span v-else class="lp-agent-ic" v-html="ICONS[c.icon] || ICONS.mic"></span>
               <span class="lp-tags">
-                <span class="lp-tag" :class="c.tagCls">{{ c.tag }}</span>
-                <span v-if="c.access" class="lp-access" :class="c.accessCls" :title="c.accessTitle">{{ c.access }}</span>
+                <span class="lp-tag t-access" :title="c.accessTagTitle">{{ c.accessTag }}</span>
               </span>
             </div>
             <div class="lp-agent-name">
@@ -584,7 +593,10 @@ onBeforeUnmount(() => {
             </div>
             <p class="lp-agent-desc">{{ c.desc }}</p>
             <div class="lp-agent-meta"><span v-if="c.accessPeriod" class="lp-access-period">{{ c.accessPeriod }}<span v-if="c.accessNote" class="lp-access-note"> · {{ c.accessNote }}</span></span><span v-else-if="c.accessNote" class="lp-access-note">{{ c.accessNote }}</span></div>
-            <span class="lp-agent-go">进入工作区 <span class="lp-arrow" v-html="ICONS.arrowR"></span></span>
+            <div class="lp-agent-foot">
+              <span class="lp-tag" :class="c.tagCls">{{ c.tag }}</span>
+              <span class="lp-agent-go">进入 <span class="lp-arrow" v-html="ICONS.arrowR"></span></span>
+            </div>
           </div>
         </div>
 
