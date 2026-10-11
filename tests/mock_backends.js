@@ -338,7 +338,7 @@ function asrServer() {
       if (aborted) return; // 上游已断，不再响应
       MOCKS.asr.last = { path: req.url, headers: req.headers, ok: true };
       res.writeHead(200, { "Content-Type": "application/json" });
-      return res.end(JSON.stringify({ text: "语音识别测试成功" }));
+      return res.end(JSON.stringify({ text: MOCKS.asr.text || "语音识别测试成功" }));
     }
     if (req.method === "POST" && u.pathname === "/v1/chat/completions") {
       let body = {};
@@ -349,7 +349,7 @@ function asrServer() {
       MOCKS.asr.last = { path: req.url, headers: req.headers, ok: !!ok };
       if (!ok) { res.writeHead(400); return res.end("bad audio_url"); }
       res.writeHead(200, { "Content-Type": "application/json" });
-      return res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: "语音识别测试成功" } }] }));
+      return res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: MOCKS.asr.text || "语音识别测试成功" } }] }));
     }
     res.writeHead(404);
     res.end("not found: " + req.url);

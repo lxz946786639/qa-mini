@@ -84,7 +84,7 @@ server/          服务端模块化（P2）：app.js 启动装配 / context.js �
                  持久化 · SSE 总线（P3 按主体作用域投递）· 鉴权（P3 主体解析 +
                  ea_sid cookie）· principal 桶可见性（P8.93 匿名开放时段判定）· 访问码 · 音频监听 · 配置同步 · 安全监控（P8.49 封禁守卫 / 自动封禁 / 总览聚合））
                  / routes/（按端点分组的路由模块；P3 会话级端点 IDOR 校验；P8.49 routes/security.js 安全监控 5 端点）
-lib/asr.js       ASR 语音识别转发客户端（网页语音输入；OpenAI 兼容，与 EchoScribe 同源）
+lib/asr.js       ASR 语音识别转发客户端（网页语音输入；OpenAI 兼容，与 EchoScribe 同源；P8.105 识别结果换行归一 normalizeAsrText（多行→连续文本，网页语音输入与电脑音频识别共用））
 lib/audio_stream.js 电脑输出音频流（EchoScribe 持续推流）：帧解析 + 会话×设备环形缓冲
 lib/auth.js      密码哈希（scrypt s1:）/ 令牌 / 限流器（v2 鉴权基座）
 lib/config.js    配置加载/深合并/校验 + protocolEnabled（P8.43 全局协议启用状态）+ 旧 JSON 会话兼容（存储已迁 store.js）

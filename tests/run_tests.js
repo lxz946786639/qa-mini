@@ -1016,6 +1016,13 @@ const REF_FOOTER = "\n\n---\n**参考来源**：文档A.pdf";
     assert.strictEqual(r.status, 413);
     assert.strictEqual((await api("PUT", "/api/config", { asr: { max_record_seconds: 1800 } })).status, 200); // 恢复缺省
   });
+  await test("asr: 识别结果换行归一（P8.105，ASR 多行 → 连续文本）", async () => {
+    MOCKS.asr.text = "广西是否已形成？\n专项政策加专项规划。\n\n加推进机制。  \n 的明确支撑。";
+    const r = await asrPost(wav02);
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(r.data.text, "广西是否已形成？专项政策加专项规划。加推进机制。的明确支撑。");
+    MOCKS.asr.text = "";
+  });
   await test("asr: max_record_seconds 非法值 400（P8.104 校验）", async () => {
     assert.strictEqual((await api("PUT", "/api/config", { asr: { max_record_seconds: 2000 } })).status, 400);
     assert.strictEqual((await api("PUT", "/api/config", { asr: { max_record_seconds: 3 } })).status, 400);
