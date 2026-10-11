@@ -174,6 +174,10 @@ function fmtDevName(d: any): string {
 // P7.10 对齐旧版 onRmtAudioToggle：常显入口 + 前置条件 toast
 async function openAudioPanel() {
   if (showAudio.value) { showAudio.value = false; return; }
+  if (voiceMode.value) {
+    ElMessage.warning("语音模式进行中：语音/音频只能二选一（先点「键盘」返回文字输入）");
+    return;
+  }
   if (mic.st.value.recording || mic.st.value.transcribing) {
     ElMessage.warning("语音/音频只能二选一：请先停止语音录音");
     return;
@@ -1003,8 +1007,10 @@ onBeforeUnmount(() => {
                 v-if="audioEnabled"
                 class="mic-btn"
                 :class="{ on: showAudio && !audioListening, listening: audioListening }"
-                :disabled="audioListening"
-                :title="audioListening ? '识别进行中：请用上方面板「停止识别 / 重新开始 / 取消」' : '音频输入：识别 EchoScribe 持续推流到本会话的电脑输出音频'"
+                :disabled="audioListening || voiceMode"
+                :title="voiceMode
+                  ? '语音模式进行中（语音/音频只能二选一）：点「键盘」返回文字输入后可用'
+                  : (audioListening ? '识别进行中：请用上方面板「停止识别 / 重新开始 / 取消」' : '音频输入：识别 EchoScribe 持续推流到本会话的电脑输出音频')"
                 @click="openAudioPanel"
               ><el-icon><Headset /></el-icon>{{ audioListening ? '识别中…' : '音频' }}</button>
               <el-button type="primary" :loading="sending" :disabled="!input.trim()" @click="send">
