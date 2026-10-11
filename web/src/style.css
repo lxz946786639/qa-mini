@@ -682,6 +682,26 @@ P8.75 修正：本块必须位于上方基础规则之后（P8.74 误置于前�
   color: var(--text-dim); border-left: 2px solid var(--accent);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+/* P8.101 微信式「按住说话」通栏长条（按住录音 / 松开送识别 / 上滑取消） */
+.ws-talkbar {
+  position: relative; width: 100%; height: 48px; margin-top: 8px;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--card);
+  color: var(--text); font-size: 15px; cursor: pointer; user-select: none;
+  touch-action: none;
+}
+.ws-talkbar:hover { border-color: var(--accent); }
+.ws-talkbar.rec {
+  border-color: var(--green); color: var(--green);
+  animation: talk-pulse 1.2s ease-in-out infinite;
+}
+.ws-talkbar.cancel {
+  background: rgba(248, 81, 73, 0.15); border-color: var(--red); color: var(--red);
+  animation: none;
+}
+.ws-talkbar-time { font-size: 13px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.ws-talkbar.rec .ws-talkbar-time { color: inherit; }
+@keyframes talk-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(63, 185, 80, 0.35); } 50% { box-shadow: 0 0 0 5px rgba(63, 185, 80, 0); } }
 .audio-panel {
   width: 100%; background: var(--card); border: 1px solid var(--border);
   border-left: 3px solid var(--accent); border-radius: 8px; padding: 10px 12px; margin-bottom: 4px;

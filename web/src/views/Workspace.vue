@@ -9,7 +9,7 @@ import { useAuthStore } from "../stores/auth";
 import { useSessionsStore, RecordView, SessionView } from "../stores/sessions";
 import { useSse } from "../composables/useSse";
 import { useTheme } from "../composables/useTheme";
-import { Menu, Sunny, Moon, Plus, Close, MoreFilled, Headset, SetUp, Setting, Microphone, CopyDocument, RefreshRight, Delete, VideoPause, Check, ChatDotRound, Fold, Expand, Share, Lock, ArrowDown, ArrowRight, User, SwitchButton, View } from "@element-plus/icons-vue";
+import { Menu, Sunny, Moon, Plus, Close, MoreFilled, Headset, SetUp, Setting, Microphone, EditPen, CopyDocument, RefreshRight, Delete, VideoPause, Check, ChatDotRound, Fold, Expand, Share, Lock, ArrowDown, ArrowRight, User, SwitchButton, View } from "@element-plus/icons-vue";
 import { useMic } from "../composables/useMic";
 import { renderMarkdown } from "../utils/markdown";
 import AudioPanel from "../components/AudioPanel.vue";
@@ -194,13 +194,66 @@ async function openAudioPanel() {
     ElMessage.info("无正在接收的设备（请先在 EchoScribe 点「开始推流」）");
   }
 }
-// P7.10 语音/音频互斥（对齐旧版）：音频面板打开时禁止开始录音
-function onMicClick() {
+// ---- P8.101 微信式「按住说话」：「语音」按钮切换 文字 ↔ 通栏长条；按住录音、松开送识别、上滑 ≥80px 取消 ----
+const voiceMode = ref(false);
+const TALK_CANCEL_DY = 80; // 上滑取消阈值（px）
+const talkY0 = ref(0);
+const talkCancel = ref(false);
+// 语音/音频互斥（P7.10 语义保留）：音频面板打开时禁止语音
+function voiceGuarded(): boolean {
   if (showAudio.value) {
     ElMessage.warning("音频模式进行中：语音/音频只能二选一（先点「音频」关闭）");
+    return true;
+  }
+  return false;
+}
+function onVoiceBtn() {
+  if (voiceMode.value) {
+    if (mic.st.value.recording) mic.stopAll(); // 切回文字：在录先取消
+    voiceMode.value = false;
     return;
   }
-  mic.toggle();
+  if (voiceGuarded()) return;
+  voiceMode.value = true;
+}
+function armTalkFallback() { // P8.101 兜底：指针捕获失效/移出长条时，window 级（捕获阶段）事件仍兜住 松开/上滑/取消
+  window.addEventListener("pointermove", onTalkMove, true);
+  window.addEventListener("pointerup", onTalkUp, true);
+  window.addEventListener("pointercancel", onTalkCancelEv, true);
+}
+function disarmTalkFallback() {
+  window.removeEventListener("pointermove", onTalkMove, true);
+  window.removeEventListener("pointerup", onTalkUp, true);
+  window.removeEventListener("pointercancel", onTalkCancelEv, true);
+}
+async function onTalkDown(e: PointerEvent) {
+  if (voiceGuarded()) return;
+  if (mic.st.value.recording || mic.st.value.transcribing) return;
+  try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* 忽略 */ }
+  talkY0.value = e.clientY;
+  talkCancel.value = false;
+  armTalkFallback();
+  await mic.start();
+}
+function onTalkMove(e: PointerEvent) {
+  if (!mic.st.value.recording) return;
+  talkCancel.value = talkY0.value - e.clientY >= TALK_CANCEL_DY;
+}
+function onTalkUp() {
+  if (talkCancel.value) mic.stopAll(); // 上滑取消：丢弃不送识别（micStop/stopAll 内部分派：start 在途→中止）
+  else void mic.stop(); // 松开支开：录音中→送识别（定稿走 onVoiceFinal）/ start 在途→中止 / 空闲→no-op
+  talkCancel.value = false;
+  disarmTalkFallback();
+}
+function onTalkCancelEv() {
+  if (mic.st.value.recording) mic.stopAll();
+  talkCancel.value = false;
+  disarmTalkFallback();
+}
+function onTalkBlur() { // Alt-Tab 等失焦：pointerup 可能不达 → 取消避免卡录音态
+  if (mic.st.value.recording) mic.stopAll();
+  talkCancel.value = false;
+  disarmTalkFallback();
 }
 
 // ---- P5.5 会话设置对话框 ----
@@ -346,10 +399,12 @@ async function onVoiceFinal(text: string, detail: string) {
     if (keep.trim()) input.value = keep;
     ElMessage.success("已识别 " + text.length + " 字，自动发送");
   } else if (text) {
+    voiceMode.value = false; // P8.101：填入输入框 → 回文字模式让用户确认
     const prev = input.value.replace(/\s+$/, "");
     input.value = prev ? prev + " " + text : text;
     ElMessage.success("已识别 " + text.length + " 字，请确认后发送");
   } else {
+    voiceMode.value = false; // P8.101：未识别 → 回文字模式
     ElMessage.info(detail || "未识别到语音");
   }
 }
@@ -661,9 +716,12 @@ onMounted(async () => {
   await loadAgent();
   if (!agentErr.value) await initSessions();
   document.addEventListener("click", onUserDocClick);
+  window.addEventListener("blur", onTalkBlur);
   chatEl.value?.addEventListener("scroll", onChatScroll, { passive: true });
 });
 onBeforeUnmount(() => {
+  window.removeEventListener("blur", onTalkBlur);
+  disarmTalkFallback();
   if (raf) cancelAnimationFrame(raf);
   if (tickTimer != null) { clearInterval(tickTimer); tickTimer = null; }
   if (copiedTimer) clearTimeout(copiedTimer);
@@ -907,6 +965,7 @@ onBeforeUnmount(() => {
             @state="(l: boolean) => (audioListening = l)"
           />
           <textarea
+            v-if="!voiceMode"
             v-model="input"
             class="ws-input"
             rows="2"
@@ -914,6 +973,16 @@ onBeforeUnmount(() => {
             autofocus
             @keydown.enter.exact.prevent="send"
           ></textarea>
+          <div
+            v-else
+            class="ws-talkbar"
+            :class="{ rec: mic.st.value.recording, cancel: talkCancel }"
+            title="按住说话；松开送识别；上滑取消"
+            @pointerdown="onTalkDown"
+            @pointermove="onTalkMove"
+            @pointerup="onTalkUp"
+            @pointercancel="onTalkCancelEv"
+          ><span v-if="mic.st.value.recording">{{ talkCancel ? "松开 取消" : "松开 发送，上滑 取消" }}<span class="ws-talkbar-time">{{ mic.st.value.timeLabel }}</span></span><span v-else>按住说话</span></div>
           <div v-if="mic.st.value.interim" class="mic-interim">… {{ mic.st.value.interim }}</div>
           <div class="ws-composer-bar">
             <span class="ws-composer-proto" title="当前会话与协议（协议在「会话设置」中修改）">{{ composerProto }}</span>
@@ -927,9 +996,9 @@ onBeforeUnmount(() => {
                 class="mic-btn"
                 :class="{ rec: mic.st.value.recording, busy: mic.st.value.transcribing }"
                 :disabled="mic.st.value.transcribing || showAudio"
-                :title="micTitle"
-                @click="onMicClick"
-              ><el-icon v-if="!mic.st.value.recording"><Microphone /></el-icon>{{ mic.st.value.recording ? mic.st.value.timeLabel : (mic.st.value.transcribing ? '识别中…' : '语音') }}</button>
+                :title="voiceMode ? '返回文字输入' : micTitle"
+                @click="onVoiceBtn"
+              ><el-icon v-if="!voiceMode"><Microphone /></el-icon><el-icon v-else><EditPen /></el-icon>{{ mic.st.value.recording ? mic.st.value.timeLabel : (mic.st.value.transcribing ? '识别中…' : (voiceMode ? '键盘' : '语音')) }}</button>
               <button
                 v-if="audioEnabled"
                 class="mic-btn"

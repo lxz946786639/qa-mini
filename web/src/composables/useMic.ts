@@ -3,6 +3,7 @@
 // 约束：getUserMedia/AudioWorklet 需安全上下文（https 或 127.0.0.1/localhost），
 // 经 http 访问时禁用并在标题说明。硬上限 60s 自动送识别；<0.4s 丢弃；
 // 1.5s 中间识别（前缀重提，忙则跳过、不排队，失败静默）；定稿 = 自动发送或填入输入框。
+// P8.101：对外另暴露 start()/stop()（微信式「按住说话」长条按压缩放），toggle() 保留。
 import { onBeforeUnmount, ref } from "vue";
 
 const ASR_MAX_S = 60;
@@ -57,6 +58,7 @@ export function useMic(opts: {
     recording: false, transcribing: false, timeLabel: "0:00", interim: "", autosend: readAutosend()
   });
   let starting = false;
+  let abortStart = false; // P8.101：start 在途时收到 stop/stopAll → 中止，防快速点按后卡录音
   let timer: number | null = null;
   let partialTimer: number | null = null;
   let t0 = 0;
@@ -111,7 +113,10 @@ export function useMic(opts: {
   }
 
   async function micStop() {
-    if (!st.value.recording) return;
+    if (!st.value.recording) {
+      if (starting) abortStart = true; // P8.101：start 在途 → 中止（不进入录音态）
+      return;
+    }
     st.value.recording = false;
     starting = false;
     if (timer) { clearInterval(timer); timer = null; }
@@ -152,6 +157,7 @@ export function useMic(opts: {
   async function micStart() {
     if (st.value.recording || st.value.transcribing || starting) return;
     starting = true;
+    abortStart = false;
     let s: MediaStream;
     try {
       s = await navigator.mediaDevices.getUserMedia({
@@ -161,6 +167,11 @@ export function useMic(opts: {
       const denied = /NotAllowedError|Permission|SecurityError/i.test(String((e && e.name) || e));
       st.value.secure = false; // 权限拒绝后保持禁用
       opts.onToast(denied ? "麦克风权限被拒绝（浏览器设置 → 网站设置 → 麦克风）" : "无法访问麦克风: " + ((e && e.message) || e));
+      starting = false;
+      return;
+    }
+    if (abortStart) { // P8.101：开始未完成时已松开 → 直接丢弃
+      for (const t of s.getTracks()) t.stop();
       starting = false;
       return;
     }
@@ -189,6 +200,12 @@ export function useMic(opts: {
       try { ctx.close(); } catch { /* 已关 */ }
       for (const t of s.getTracks()) t.stop();
       opts.onToast("音频采集初始化失败: " + ((e && e.message) || e));
+      starting = false;
+      return;
+    }
+    if (abortStart) { // P8.101：worklet 就绪前已松开 → 清理丢弃
+      try { ctx.close(); } catch { /* 已关 */ }
+      for (const t of s.getTracks()) t.stop();
       starting = false;
       return;
     }
@@ -230,6 +247,7 @@ export function useMic(opts: {
 
   // 强制停止（如组件卸载/切会话）；不送识别
   function stopAll() {
+    abortStart = true; // P8.101：同时中止在途 start
     if (st.value.recording) {
       st.value.recording = false;
       starting = false;
@@ -245,5 +263,5 @@ export function useMic(opts: {
 
   onBeforeUnmount(stopAll);
 
-  return { st, title, toggle, stopAll };
+  return { st, title, toggle, stopAll, start: micStart, stop: micStop };
 }
