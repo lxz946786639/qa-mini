@@ -1008,11 +1008,20 @@ const REF_FOOTER = "\n\n---\n**参考来源**：文档A.pdf";
     assert.strictEqual(r2.status, 502);
     assert.ok(String(r2.data.detail).includes("语音识别失败"));
   });
-  await test("asr: 请求体 >10MB → 413", async () => {
-    const big = Buffer.alloc(10 * 1024 * 1024 + 1024);
+  await test("asr: 请求体超动态上限 → 413（P8.104 随 max_record_seconds 联动）", async () => {
+    assert.strictEqual((await api("PUT", "/api/config", { asr: { max_record_seconds: 10 } })).status, 200); // 上限 = max(1MB, 10×100KB) = 1MB
+    const big = Buffer.alloc(2 * 1024 * 1024);
     big.write("RIFF", 0); big.write("WAVE", 8);
     const r = await asrPost(big);
     assert.strictEqual(r.status, 413);
+    assert.strictEqual((await api("PUT", "/api/config", { asr: { max_record_seconds: 1800 } })).status, 200); // 恢复缺省
+  });
+  await test("asr: max_record_seconds 非法值 400（P8.104 校验）", async () => {
+    assert.strictEqual((await api("PUT", "/api/config", { asr: { max_record_seconds: 2000 } })).status, 400);
+    assert.strictEqual((await api("PUT", "/api/config", { asr: { max_record_seconds: 3 } })).status, 400);
+    assert.strictEqual((await api("PUT", "/api/config", { asr: { max_record_seconds: "x" } })).status, 400);
+    const st = await (await fetch(BASE + "/api/status")).json();
+    assert.strictEqual(st.asr_max_record_s, 1800, "status 缺省 1800");
   });
   await test("asr: transcribe 传入已中止信号 → 快速拒绝（不发上游请求）", async () => {
     const { AsrError, transcribe } = require("../lib/asr.js");

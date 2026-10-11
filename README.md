@@ -150,7 +150,7 @@ EchoScribe：「开始识别」实时显示中间识别 →「停止识别」定
 |---|---|---|
 | POST | `/api/push` | **EchoScribe 推送接口**。body=`{token, session_id?, text}`；token 定位会话（未知 401）；带 session_id 时校验一致（不匹配 400）；text 非空（否则 400）。默认 202 `{ok, qa_id, session_id}` 异步执行；`?sync=true` 阻塞至完成（上限 28s）返回 `{ok, answer, detail}`。**鉴权 = token 本身**（高熵随机凭证），开启访问码后也无需另带访问码 |
 | POST | `/api/chat` | 网页提问。body `{session_id, question, context?}` → 202 `{ok, qa_id, session_id}` |
-| POST | `/api/asr` | **网页语音输入**：请求体 = 原始 WAV 字节（16-bit PCM，≤10MB，超限 413）→ 200 `{ok, text, duration_s}`（text = 识别文本；未识别到内容时为空字符串）。未配置 ASR 或非 WAV → 400；上游失败 → 502。权限同 `/api/chat`（查看级）；客户端断开即中止对 ASR 的上游请求 |
+| POST | `/api/asr` | **网页语音输入**：请求体 = 原始 WAV 字节（16-bit PCM；上限随 `asr.max_record_seconds` 动态联动 `max(1MB, 秒×100KB)`，超限 413）→ 200 `{ok, text, duration_s}`（text = 识别文本；未识别到内容时为空字符串）。未配置 ASR 或非 WAV → 400；上游失败 → 502。权限同 `/api/chat`（查看级）；客户端断开即中止对 ASR 的上游请求 |
 | POST | `/api/asr/test` | ASR 服务**测试连接**（管理）。body `{asr?: {url?, api_key?, model?, language?, timeout?}}`（表单草稿，留空回退已存值）→ 200 `{ok, detail, models, health}`（`ok=false` 时 detail = 模型不在服务列表等警告）；未配置 → 400；不可达 → 502 |
 | POST | `/api/audio/stream` | **电脑输出音频推流**（EchoScribe 持续推流）。头 `X-Audio-Token`（会话推送 token，缺失/未知 401；会话未启用接收 403；同设备已有流 409）+ `X-Device-Name`（URL 编码设备名）；body = 连续帧 `[u32BE len][Deflate(PCM 16kHz 单声道)]`（200ms/帧）；长连接 chunked，前置校验（401/403/409）即时响应，成功路径在收完整体后回 200 `{ok, stream:"stopped", bytes, frames}`（nginx 截断约束，见 doc/03 §8）；客户端结束 chunked 体 = 正常停止；60s 空闲/协议违例/客户端断开 → 清理该设备流 |
 | POST | `/api/audio/listen`（+ `/stop`、`/cancel`） | **实时识别**（提问框「音频」按钮）。body `{token, device?}`：开始监听，每 2.5s 全段重提一次，SSE `audio_listen`（partial/stopped/cancelled/stream_stopped，均带 session_id）；`/stop` 定稿返回 `{ok, text, elapsed_s}`；`/cancel` 丢弃。同设备已有任务 409，设备未接收 409，ASR 未配置 400 |
@@ -224,7 +224,7 @@ EchoScribe：「开始识别」实时显示中间识别 →「停止识别」定
     "generic": { "url": "", "api_key": "", "body": "{\"question\":\"{question}\"}" },
     "ragflow": { "url": "", "api_key": "", "chat_id": "", "user": "" }
   },
-  "asr": { "url": "", "api_key": "", "model": "", "language": "", "timeout": 60 },  // 网页语音输入所用 ASR 服务（OpenAI 兼容；空 url = 未启用）
+  "asr": { "url": "", "api_key": "", "model": "", "language": "", "timeout": 60, "max_record_seconds": 1800 },  // 网页语音输入所用 ASR 服务（max_record_seconds = 单次录音最长时间秒数，5-1800，P8.104）（OpenAI 兼容；空 url = 未启用）
   "audio_stream": { "max_buffer_s": 120, "min_capture_s": 5, "default_capture_s": 30, "max_capture_s": 60 }  // 电脑输出音频流（推流缓冲/截取秒数，见 doc/02 §1）
 }
 ```
@@ -318,7 +318,7 @@ npm test           # node tests/run_tests.js
   **P8.48 仪表盘统计**（GET /api/admin/stats 鉴权 401 / days 缺省 7·999 截断 90·0→400 / 四主体分桶聚合差值法 + 协议·智能体维度 + 错误注入）、
   **P8.49 安全监控**（/api/admin/security 鉴权 401 / days 边界 / 手动封禁 XFF 假 IP → 公开 API 403 拦截 + admin 豁免 + 非法 400 / 重复 409 / 解封 200→404 幂等 / 10 次登录爆破自动封禁 + 再登录 403 + 审计 security.auto_ban / 安全事件流动作集合与分页）、
   **P8.85 可信反代客户端 IP**（trusted_proxies：可信对端采信 XFF / 多跳自右向左跳过可信跳 / 无 XFF 回落 remoteAddress / 非可信对端忽略 XFF 防伪造 / 非法值 400）、
-  **ASR 语音输入**：全链路/未配置/非 WAV/404 回退/上游 500/10MB 413/
+  **ASR 语音输入**：全链路/未配置/非 WAV/404 回退/上游 500/动态上限 413（随 max_record_seconds）/
   测试连接含鉴权/SSE 广播脱敏/客户端断开中止上游（lib 级 + E2E）、
   **电脑输出音频流**：node 模拟推流端（chunked POST + Deflate 帧）覆盖
   401/403/200 建流/SSE started-data-stopped/capture 全链路（ASR→自动提问
@@ -342,7 +342,7 @@ npm test           # node tests/run_tests.js
 - **语音输入依赖浏览器麦克风**：`http://<IP>`（非 127.0.0.1）属非安全上下文，
   浏览器禁止录音，🎤 按钮自动禁用（tooltip 说明）；需 https（compose `tls`
   profile 自签入口，见 doc/03 §8）或本机 127.0.0.1/localhost 访问。识别质量
-  取决于所配置 ASR 服务；单次录音上限 60s、<0.4s 丢弃。
+  取决于所配置 ASR 服务；单次录音最长时间可配 `asr.max_record_seconds`（默认 1800s，到限自动停止整段送识别）、<0.4s 丢弃。
 - **局域网自用 + 多用户隔离（v59 P3）**：会话按桶隔离（user 私有 / code / shared），
   会话级端点 IDOR 校验（不可见 404 / 写他人桶 401），SSE 按主体作用域投递；
   `/api/push` 与音频推流公开（凭证 = 会话推送 token）。暴露公网请自行加反向代理鉴权。

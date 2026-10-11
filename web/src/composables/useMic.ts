@@ -1,12 +1,12 @@
 
 // 语音输入（P5.5 移植自 public/app.js）：麦克风 → WAV 16-bit PCM → POST /api/asr
 // 约束：getUserMedia/AudioWorklet 需安全上下文（https 或 127.0.0.1/localhost），
-// 经 http 访问时禁用并在标题说明。硬上限 60s 自动送识别；<0.4s 丢弃；
+// 经 http 访问时禁用并在标题说明。单次录音最长时间可配（config.asr.max_record_seconds，默认 1800s，经 opts.maxRecordS 注入）；<0.4s 丢弃；
 // 1.5s 中间识别（前缀重提，忙则跳过、不排队，失败静默）；定稿 = 自动发送或填入输入框。
 // P8.101：对外另暴露 start()/stop()（微信式「按住说话」长条按压缩放），toggle() 保留。
 import { onBeforeUnmount, ref } from "vue";
 
-const ASR_MAX_S = 60;
+const ASR_MAX_S_DEFAULT = 1800; // P8.104：默认值；实际取 config.asr.max_record_seconds（5-1800）
 const ASR_MIN_S = 0.4;
 const ASR_PARTIAL_S = 1.5;
 const AUTOSEND_KEY = "echoanswer-asr-autosend";
@@ -52,6 +52,8 @@ export interface MicState {
 export function useMic(opts: {
   onFinal: (text: string, detail: string) => void | Promise<void>;
   onToast: (msg: string) => void;
+  /** P8.104：单次录音最长时间（秒，5-1800）；缺省 1800。建议传 getter（配置可运行中变更） */
+  maxRecordS?: number | (() => number);
 }) {
   const st = ref<MicState>({
     secure: !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
@@ -222,10 +224,14 @@ export function useMic(opts: {
     st.value.recording = true;
     t0 = Date.now();
     st.value.timeLabel = fmtMicTime(0);
+    // P8.104：最长按 config.asr.max_record_seconds（默认 1800s，5-1800 夹紧）
+    const rawMax = typeof opts.maxRecordS === "function" ? opts.maxRecordS() : opts.maxRecordS;
+    const maxS = Math.min(Math.max(Math.round(Number(rawMax) || ASR_MAX_S_DEFAULT), 5), 1800);
     timer = window.setInterval(() => {
       const s2 = (Date.now() - t0) / 1000;
-      if (s2 >= ASR_MAX_S) {
+      if (s2 >= maxS) {
         if (timer) { clearInterval(timer); timer = null; }
+        opts.onToast("已达最大录音时长（" + fmtMicTime(maxS) + "），自动停止并送识别");
         micStop();
         return;
       }

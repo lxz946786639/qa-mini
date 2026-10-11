@@ -4,6 +4,12 @@ const { sendJSON } = require("../middleware");
 const { PROTOCOLS } = require("../../lib/config");
 
 function register(router, ctx) {
+  // P8.104：网页语音输入单次录音最长时间（config.asr.max_record_seconds，5-1800 夹紧，缺省 1800）
+  const asrMaxRecordS = () => {
+    const a = (ctx.config || {}).asr || {};
+    const n = parseInt(a.max_record_seconds, 10);
+    return Number.isFinite(n) ? Math.min(Math.max(n, 5), 1800) : 1800;
+  };
   router.exact("GET", "/api/health", (req, res) => {
     sendJSON(res, 200, {
       ok: true,
@@ -20,7 +26,8 @@ function register(router, ctx) {
     sendJSON(res, 200, {
       ok: true,
       allow_anonymous: ctx.auth.allowAnonymous(),
-      admin_set: ctx.auth.adminEnabled()
+      admin_set: ctx.auth.adminEnabled(),
+      asr_max_record_s: asrMaxRecordS()
     });
     return Promise.resolve();
   });

@@ -89,9 +89,12 @@ const sending = ref(false);
 const chatEl = ref<HTMLElement | null>(null);
 
 // ---- P5.5 语音输入（麦克风 → /api/asr，查看级）----
+// P8.104：单次录音最长时间 = config.asr.max_record_seconds（默认 1800s）；/api/status 透出
+const asrMaxS = ref(1800);
 const mic = useMic({
   onFinal: (text, detail) => onVoiceFinal(text, detail),
-  onToast: (m) => ElMessage.warning(m)
+  onToast: (m) => ElMessage.warning(m),
+  get maxRecordS() { return asrMaxS.value; }
 });
 const micTitle = computed(() => (showAudio.value
   ? "音频模式进行中（语音/音频只能二选一）：点「音频」关闭后可用"
@@ -718,6 +721,12 @@ async function onLogout() {
 onMounted(async () => {
   await auth.me(); // P8.37：主体确认后再做入口门控判断（匿名自动跳登录依赖准确身份）
   await loadAgent();
+  // P8.104：录音最长时间（config.asr.max_record_seconds，/api/status 公开字段）
+  try {
+    const r = await fetch("/api/status");
+    const d0 = await r.json().catch(() => ({}));
+    if (r.ok && d0 && Number.isFinite(d0.asr_max_record_s)) asrMaxS.value = d0.asr_max_record_s;
+  } catch { /* 缺省 1800 */ }
   if (!agentErr.value) await initSessions();
   document.addEventListener("click", onUserDocClick);
   window.addEventListener("blur", onTalkBlur);

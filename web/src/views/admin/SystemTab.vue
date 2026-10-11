@@ -21,7 +21,7 @@ const emptyProto = (): ProtoForm => ({ url: "", api_key: "", chat_id: "", model:
 
 const form = reactive({
   protocols: { openai: emptyProto(), dify: emptyProto(), generic: emptyProto(), ragflow: emptyProto() } as Record<string, ProtoForm>,
-  asr: { url: "", api_key: "", model: "", language: "", timeout: 60 }
+  asr: { url: "", api_key: "", model: "", language: "", timeout: 60, max_record_seconds: 1800 }
 });
 // P8.43：协议启用状态（全局；protoEnabled[p] !== false = 启用）
 const protoEnabled = reactive<Record<string, boolean>>({ openai: true, dify: true, generic: true, ragflow: true });
@@ -116,6 +116,7 @@ async function load() {
   const a = (c.asr && typeof c.asr === "object" ? c.asr : {}) as Record<string, any>;
   for (const k of ["url", "api_key", "model", "language"]) form.asr[k] = typeof a[k] === "string" ? a[k] : "";
   form.asr.timeout = typeof a.timeout === "number" ? a.timeout : 60;
+  form.asr.max_record_seconds = typeof a.max_record_seconds === "number" && Number.isFinite(a.max_record_seconds) ? a.max_record_seconds : 1800;
 }
 
 function protoPayload() {
@@ -141,7 +142,7 @@ async function saveAsr() {
   if (!(t >= 1 && t <= 300)) { ElMessage.warning("读超时需 1-300 秒"); return; }
   busy.value = "asr";
   try {
-    const { ok, data } = await api<any>("/api/config", { method: "PUT", body: { asr: { url: form.asr.url, api_key: form.asr.api_key, model: form.asr.model, language: form.asr.language, timeout: t } } });
+    const { ok, data } = await api<any>("/api/config", { method: "PUT", body: { asr: { url: form.asr.url, api_key: form.asr.api_key, model: form.asr.model, language: form.asr.language, timeout: t, max_record_seconds: Math.round(form.asr.max_record_seconds) || 1800 } } });
     if (ok) ElMessage.success("语音输入配置已保存（url 留空 = 停用网页语音输入）");
     else ElMessage.error(data.detail || "保存失败");
   } finally { busy.value = ""; }
@@ -206,7 +207,7 @@ async function testAsr() {
 
       <el-tab-pane label="语音输入 ASR" name="asr">
     <section class="sys-sec">
-      <p class="tab-note">网页语音输入与电脑音频识别共用同一 ASR 配置；URL 留空 = 停用网页语音输入。</p>
+      <p class="tab-note">网页语音输入与电脑音频识别共用同一 ASR 配置；URL 留空 = 停用网页语音输入。最大录音时长仅作用于网页语音输入（「按住说话」）：超过即自动停止并整段送识别（默认 1800 = 30 分钟）。</p>
       <div class="sys-row">
         <label>服务地址 URL（OpenAI 兼容，空 = 停用）</label>
         <el-input v-model="form.asr.url"></el-input>
@@ -226,6 +227,10 @@ async function testAsr() {
       <div class="sys-row">
         <label>读超时（秒 1-300）</label>
         <el-input-number v-model="form.asr.timeout" :min="1" :max="300" style="width: 160px"></el-input-number>
+      </div>
+      <div class="sys-row">
+        <label>最大录音时长（秒 5-1800）</label>
+        <el-input-number v-model="form.asr.max_record_seconds" :min="5" :max="1800" :step="30" style="width: 160px"></el-input-number>
       </div>
       <div class="sys-row">
         <el-button :loading="asrTest.running" @click="testAsr">测试连接（草稿值）</el-button>

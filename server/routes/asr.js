@@ -4,7 +4,14 @@
 const { sendJSON, readRawBody, parseJSONBody } = require("../middleware");
 const { AsrError, transcribe: asrTranscribe, asrProbe } = require("../../lib/asr");
 
-const ASR_MAX_BYTES = 10 * 1024 * 1024;
+// P8.104：请求体上限随 config.asr.max_record_seconds 联动
+//（16kHz×16bit=32KB/s，按 48kHz=96KB/s 预留 → 100KB/s；下限 1MB 防垃圾）
+const ASR_BODY_MIN = 1 * 1024 * 1024;
+function asrMaxBytes(a) {
+  const n = parseInt((a || {}).max_record_seconds, 10);
+  const secs = Number.isFinite(n) ? Math.min(Math.max(n, 5), 1800) : 1800;
+  return Math.max(ASR_BODY_MIN, secs * 100 * 1024);
+}
 
 function register(router, ctx) {
   const asrSection = () => {
@@ -18,7 +25,7 @@ function register(router, ctx) {
     if (!url) return sendJSON(res, 400, { ok: false, detail: "ASR 未配置（设置 → 语音输入）" });
     let wav;
     try {
-      wav = await readRawBody(req, ASR_MAX_BYTES);
+      wav = await readRawBody(req, asrMaxBytes(a));
     } catch (e) {
       return sendJSON(res, /过大/.test(e.message || "") ? 413 : 400, { ok: false, detail: e.message || String(e) });
     }
