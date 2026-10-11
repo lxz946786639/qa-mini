@@ -977,17 +977,24 @@ onBeforeUnmount(() => {
             autofocus
             @keydown.enter.exact.prevent="send"
           ></textarea>
-          <div
-            v-else
-            class="ws-talkbar"
-            :class="{ rec: mic.st.value.recording, cancel: talkCancel }"
-            title="按住说话；松开送识别；上滑取消"
-            @pointerdown="onTalkDown"
-            @pointermove="onTalkMove"
-            @pointerup="onTalkUp"
-            @pointercancel="onTalkCancelEv"
-          ><span v-if="mic.st.value.recording">{{ talkCancel ? "松开 取消" : "松开 发送，上滑 取消" }}<span class="ws-talkbar-time">{{ mic.st.value.timeLabel }}</span></span><span v-else>按住说话</span></div>
-          <div v-if="mic.st.value.interim" class="mic-interim">… {{ mic.st.value.interim }}</div>
+          <div v-else class="ws-talkzone">
+            <div class="ws-talk-preview">
+              <span v-if="mic.st.value.recording && mic.st.value.interim" class="mic-interim ws-talk-interim">… {{ mic.st.value.interim }}</span>
+              <span v-else-if="mic.st.value.transcribing" class="ws-talk-hint ws-talk-busy">识别中…</span>
+              <span v-else-if="input" class="ws-talk-pending" :title="input">{{ input }}</span>
+              <span v-else class="ws-talk-hint">识别结果将显示在这里（按住说话，松手发送）</span>
+            </div>
+            <div
+              class="ws-talkbar"
+              :class="{ rec: mic.st.value.recording, cancel: talkCancel }"
+              title="按住说话；松开送识别；上滑取消"
+              @pointerdown="onTalkDown"
+              @pointermove="onTalkMove"
+              @pointerup="onTalkUp"
+              @pointercancel="onTalkCancelEv"
+            ><el-icon class="ws-talkbar-ic"><Microphone /></el-icon><span v-if="mic.st.value.recording">{{ talkCancel ? "松开 取消" : "松开 发送 · 上滑 取消" }}<span class="ws-talkbar-time">{{ mic.st.value.timeLabel }}</span></span><span v-else>按住 说话</span></div>
+          </div>
+          <div v-if="mic.st.value.interim && !voiceMode" class="mic-interim">… {{ mic.st.value.interim }}</div>
           <div class="ws-composer-bar">
             <span class="ws-composer-proto" title="当前会话与协议（协议在「会话设置」中修改）">{{ composerProto }}</span>
             <div class="ws-composer-actions">
