@@ -40,6 +40,9 @@ async function afterLogin() {
 }
 
 async function submitUser() {
+  // P8.107：重入守卫——Enter（input keyup + 表单隐式提交）/双击会在毫秒级连发两次，
+  // 无守卫 → 两次登录 POST + 两次 afterLogin → 双「登录成功」toast（审计可见成对 access.login）
+  if (busy.value) return;
   error.value = "";
   if (!username.value.trim() || !password.value) {
     error.value = "请输入用户名和密码";
@@ -66,6 +69,8 @@ async function submitUser() {
 }
 
 async function submitCode() {
+  // P8.107：重入守卫（访问码页签单输入框按 Enter = keyup.enter + 表单隐式提交双触发，见 submitUser 注）
+  if (busy.value) return;
   error.value = "";
   if (!/^\d{6}$/.test(code.value.trim())) {
     error.value = "访问码为 6 位数字";
