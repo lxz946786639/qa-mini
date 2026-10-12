@@ -149,7 +149,7 @@ EchoScribe：「开始识别」实时显示中间识别 →「停止识别」定
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | POST | `/api/push` | **EchoScribe 推送接口**。body=`{token, session_id?, text}`；token 定位会话（未知 401）；带 session_id 时校验一致（不匹配 400）；text 非空（否则 400）。默认 202 `{ok, qa_id, session_id}` 异步执行；`?sync=true` 阻塞至完成（上限 28s）返回 `{ok, answer, detail}`。**鉴权 = token 本身**（高熵随机凭证），开启访问码后也无需另带访问码 |
-| POST | `/api/chat` | 网页提问。body `{session_id, question, context?}` → 202 `{ok, qa_id, session_id}` |
+| POST | `/api/chat` | 网页提问。body `{session_id, question, context?, source?}`（`source` = `web`（纯手打，缺省）/ `web_voice`（网页语音输入）；P8.111：`push` / `remote_audio` 仅由各自端点产生）→ 202 `{ok, qa_id, session_id}` |
 | POST | `/api/asr` | **网页语音输入**：请求体 = 原始 WAV 字节（16-bit PCM；上限随 `asr.max_record_seconds` 动态联动 `max(1MB, 秒×100KB)`，超限 413）→ 200 `{ok, text, duration_s}`（text = 识别文本；未识别到内容时为空字符串）。未配置 ASR 或非 WAV → 400；上游失败 → 502。权限同 `/api/chat`（查看级）；客户端断开即中止对 ASR 的上游请求 |
 | POST | `/api/asr/test` | ASR 服务**测试连接**（管理）。body `{asr?: {url?, api_key?, model?, language?, timeout?}}`（表单草稿，留空回退已存值）→ 200 `{ok, detail, models, health}`（`ok=false` 时 detail = 模型不在服务列表等警告）；未配置 → 400；不可达 → 502 |
 | POST | `/api/audio/stream` | **电脑输出音频推流**（EchoScribe 持续推流）。头 `X-Audio-Token`（会话推送 token，缺失/未知 401；会话未启用接收 403；同设备已有流 409）+ `X-Device-Name`（URL 编码设备名）；body = 连续帧 `[u32BE len][Deflate(PCM 16kHz 单声道)]`（200ms/帧）；长连接 chunked，前置校验（401/403/409）即时响应，成功路径在收完整体后回 200 `{ok, stream:"stopped", bytes, frames}`（nginx 截断约束，见 doc/03 §8）；客户端结束 chunked 体 = 正常停止；60s 空闲/协议违例/客户端断开 → 清理该设备流 |

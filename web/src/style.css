@@ -441,8 +441,11 @@ body {
 .badge.b-web { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .badge.b-push { color: var(--orange); border-color: var(--orange); background: #2a1c10; }
 .badge.b-remote { color: var(--green); border-color: var(--green); background: #122a18; }
+/* P8.111 网页语音（网页语音输入定稿发送）：紫色，与 网页(accent)/语音推送(orange)/音频推送(green) 区分 */
+.badge.b-voice { color: #b07ce8; border-color: #b07ce8; background: #241a2f; }
 :root[data-theme="light"] .badge.b-push { background: #fdf3e7; }
 :root[data-theme="light"] .badge.b-remote { background: #e8f6ec; }
+:root[data-theme="light"] .badge.b-voice { background: #f5ecfb; }
 .card-meta .time { font-style: normal; font-size: 11px; color: var(--text-dim); }
 
 .a-body { font-size: var(--qa-size, 14.5px); line-height: var(--qa-line, 1.65); word-break: break-word; }

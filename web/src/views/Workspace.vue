@@ -425,7 +425,8 @@ async function onListEvent(d: any) {
 async function onVoiceFinal(text: string, detail: string) {
   if (text && mic.st.value.autosend) {
     const keep = input.value;
-    await sendQuestionOnly(text);
+    // P8.111：网页语音输入定稿自动发送 → 来源 = web_voice（徽标「网页语音」）
+    await sendQuestionOnly(text, "web_voice");
     if (keep.trim()) input.value = keep;
     ElMessage.success("已识别 " + text.length + " 字，自动发送");
   } else if (text) {
@@ -659,14 +660,16 @@ async function regen(rec: RecordView) {
   } catch { return; }
   const r = await sess.removeRecord(sess.currentSid!, rec.id);
   if (!r.ok) { ElMessage.error(r.data?.detail || "重新生成失败"); return; } // P8.79：透传服务端原因
-  await sendQuestionOnly(rec.question);
+  // P8.111：重新生成沿用原记录来源（网页语音的重新生成仍是网页语音）
+  await sendQuestionOnly(rec.question, rec.source === "web_voice" ? "web_voice" : "web");
 }
 
-async function sendQuestionOnly(q: string) {
+// P8.111：source = 提问来源（web = 纯手打；web_voice = 网页语音输入定稿自动发送）
+async function sendQuestionOnly(q: string, source: "web" | "web_voice" = "web") {
   const sid = sess.currentSid;
   if (!sid) return;
   sending.value = true;
-  try { const r = await sess.ask(sid, q); if (!r.ok) ElMessage.error(r.data.detail || "提问失败"); }
+  try { const r = await sess.ask(sid, q, source); if (!r.ok) ElMessage.error(r.data.detail || "提问失败"); }
   finally { sending.value = false; }
 }
 
@@ -717,12 +720,19 @@ function fmtCardTime(ts: string | null): string {
   const p = (n: number) => String(n).padStart(2, "0");
   return p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
 }
-// P8.14 对齐旧版：来源徽章（网页 / 语音推送 / 电脑音频）
+// P8.14 对齐旧版：来源徽章；P8.111 四类来源（语音推送 = EchoScribe 文本推送 / 音频推送 = 电脑输出
+// 音频识别提问 / 网页语音 = 网页语音输入 / 网页 = 纯手打文字，仅手打才显示「网页」）
 function srcCls(source: string): string {
-  return source === "push" ? "b-push" : source === "remote_audio" ? "b-remote" : "b-web";
+  if (source === "push") return "b-push";
+  if (source === "remote_audio") return "b-remote";
+  if (source === "web_voice") return "b-voice";
+  return "b-web";
 }
 function srcName(source: string): string {
-  return source === "push" ? "语音推送" : source === "remote_audio" ? "电脑音频" : "网页";
+  if (source === "push") return "语音推送";
+  if (source === "remote_audio") return "音频推送";
+  if (source === "web_voice") return "网页语音";
+  return "网页";
 }
 
 // ---------- P8.4 顶栏用户名下拉（与首页一致交互） ----------
@@ -954,7 +964,7 @@ onBeforeUnmount(() => {
               <span class="q-text">{{ c.question }}</span>
               <span class="card-meta">
                 <em class="badge" :class="srcCls(c.source)">
-                  <el-icon class="badge-ic"><ChatDotRound v-if="c.source === 'web'" /><Microphone v-else-if="c.source === 'push'" /><Headset v-else /></el-icon>
+                  <el-icon class="badge-ic"><ChatDotRound v-if="c.source === 'web'" /><Microphone v-else-if="c.source === 'push' || c.source === 'web_voice'" /><Headset v-else /></el-icon>
                   {{ srcName(c.source) }}
                 </em>
                 <em class="badge" v-if="c.protocol_name || c.protocol || c.status === 'running'">{{ c.protocol_name || c.protocol || (c.status === 'running' ? '处理中' : '') }}</em>

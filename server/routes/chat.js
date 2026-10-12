@@ -34,7 +34,9 @@ function register(router, ctx) {
     try {
       started = ctx.manager.runnerFor(session).start({
         question,
-        source: "web",
+        // P8.111：来源标签 —— /api/chat 仅允许 web / web_voice（网页语音 = 网页语音输入定稿发送）；
+        // push（语音推送）/ remote_audio（音频推送）只能由各自端点产生，防网页端伪造徽标
+        source: body.source === "web_voice" ? "web_voice" : "web",
         context: typeof body.context === "string" ? body.context : "",
         newSession: body.newSession === true
       });

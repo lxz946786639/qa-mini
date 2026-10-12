@@ -100,9 +100,10 @@ export const useSessionsStore = defineStore("sessions", {
       if (r.ok) await this.loadList();
       return r;
     },
-    async ask(sid: string, question: string) {
+    async ask(sid: string, question: string, source?: string) {
+      // P8.111：source = 提问来源（web / web_voice；服务端白名单，其余忽略）
       return api<{ ok: boolean; qa_id?: string; detail?: string }>("/api/chat", {
-        body: { session_id: sid, question }
+        body: { session_id: sid, question, ...(source ? { source } : {}) }
       });
     },
     async cancel(qaId: string) {

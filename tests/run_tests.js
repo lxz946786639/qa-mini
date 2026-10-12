@@ -2226,6 +2226,24 @@ const REF_FOOTER = "\n\n---\n**参考来源**：文档A.pdf";
     assert.strictEqual((await adminFetch("DELETE", "/api/sessions/" + aSid9, undefined, adminTok)).status, 200);
     assert.strictEqual((await adminFetch("DELETE", "/api/sessions/" + codeSid9, undefined, adminTok)).status, 200);
   });
+  await test("p8.111: 提问来源标签（web_voice 放行；push/remote_audio 不可经 /api/chat 伪造）", async () => {
+    const cs = await api("POST", "/api/sessions", { name: "来源P8111" });
+    assert.strictEqual(cs.status, 201, cs.data && cs.data.detail);
+    const sid = cs.data.session.id;
+    const r1 = await api("POST", "/api/chat", { session_id: sid, question: "来源测试1", source: "web_voice" });
+    assert.strictEqual(r1.status, 202, r1.data && r1.data.detail);
+    const rec1 = await waitDoneWith(r1.data.qa_id, {});
+    assert.strictEqual(rec1.source, "web_voice", "网页语音来源落库");
+    const r2 = await api("POST", "/api/chat", { session_id: sid, question: "来源测试2", source: "push" });
+    assert.strictEqual(r2.status, 202);
+    const rec2 = await waitDoneWith(r2.data.qa_id, {});
+    assert.strictEqual(rec2.source, "web", "push/remote_audio 不可经 /api/chat 伪造徽标");
+    const r3 = await api("POST", "/api/chat", { session_id: sid, question: "来源测试3" });
+    assert.strictEqual(r3.status, 202);
+    const rec3 = await waitDoneWith(r3.data.qa_id, {});
+    assert.strictEqual(rec3.source, "web", "不带 source = web（纯手打）");
+    assert.strictEqual((await adminFetch("DELETE", "/api/sessions/" + sid, undefined, adminTok)).status, 200, "清理");
+  });
   await test("p3: 智能体 API（落地页列表/详情/管理 CRUD）", async () => {
     const anonOn = await api("GET", "/api/agents");
     assert.strictEqual(anonOn.status, 200);
