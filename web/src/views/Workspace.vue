@@ -285,7 +285,10 @@ async function onSettingsSaved() {
 }
 
 const agentSessions = computed(() => (agentId.value ? sess.agentSessions(agentId.value) : []));
-// P8.106：会话列表过滤（全部 / 仅自己）——「仅自己」= 私有桶（access_mode=user，仅自己+管理员可见）；
+// P8.106：会话列表过滤（全部 / 仅自己）；
+// P8.110：「仅自己」= 仅我（+管理员）可见的会话——账号登录 = 用户私有桶（access_mode=user）；
+// 访问码 = 自己的码桶（access_mode=code，码主体只能看到自己的码桶，列表内码桶天然=自己的；
+// 原口径仅统计用户私有桶，访问码创建的会话恒不计入，「仅自己」对码用户永远为空）；
 // 过滤只影响列表显示，不改变已打开会话与 ?sid 深链行为；选择记忆于 localStorage
 type ListFilter = "all" | "mine";
 const listFilter = ref<ListFilter>(
@@ -295,9 +298,16 @@ function setFilter(f: ListFilter) {
   listFilter.value = f;
   try { localStorage.setItem("echoanswer-session-filter", f); } catch { /* 忽略 */ }
 }
-const mineCount = computed(() => agentSessions.value.filter((s) => bucketKey(s) === "mine").length);
+// P8.110：仅我（+管理员）可见 = 用户私有桶（账号登录属主口径）∪ 码桶（仅访问码主体，见上注）
+function isMine(s: SessionView): boolean {
+  const m = s.access_mode || "shared";
+  if (m === "user") return true;
+  if (m === "code" || m === "access_code") return auth.principal?.kind === "code";
+  return false;
+}
+const mineCount = computed(() => agentSessions.value.filter(isMine).length);
 const visibleSessions = computed(() =>
-  listFilter.value === "mine" ? agentSessions.value.filter((s) => bucketKey(s) === "mine") : agentSessions.value
+  listFilter.value === "mine" ? agentSessions.value.filter(isMine) : agentSessions.value
 );
 // SSE 连接状态徽标（sse 在下方顶层声明：useSse 注册组件生命周期）
 const sseDot = computed(() => ({
