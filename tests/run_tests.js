@@ -1928,10 +1928,12 @@ const REF_FOOTER = "\n\n---\n**参考来源**：文档A.pdf";
     assert.strictEqual(rec2.ok, true, rec2.detail);
     const d3 = await adminFetch("GET", "/api/sessions/" + sid, undefined, adminTok);
     assert.ok(d3.data.session.ragflow_session_id, "新 chat 会话已保存");
-    // 协议切换也重置
+    // P8.108：协议归智能体配置——PUT protocol 被忽略（不再支持会话级协议切换，
+    // 原「协议切换也重置」语义随字段移除而废止）
     assert.strictEqual((await adminFetch("PUT", "/api/sessions/" + sid, { protocol: "openai" }, adminTok)).status, 200);
     const d4 = await adminFetch("GET", "/api/sessions/" + sid, undefined, adminTok);
-    assert.strictEqual(d4.data.session.ragflow_session_id, "", "协议切换后清空");
+    assert.strictEqual(d4.data.session.protocol, "ragflow", "PUT protocol 被忽略（协议归智能体配置）");
+    assert.ok(d4.data.session.ragflow_session_id, "协议未变 → 后端会话保留");
     assert.strictEqual((await adminFetch("DELETE", "/api/sessions/" + sid, undefined, adminTok)).status, 200);
   });
 
@@ -2150,6 +2152,39 @@ const REF_FOOTER = "\n\n---\n**参考来源**：文档A.pdf";
     const del = await jarFetch(aliceJar, "DELETE", "/api/sessions/" + aliceSid, undefined);
     assert.strictEqual(del.status, 200, "属主删己有会话 200");
     assert.strictEqual((await adminFetch("GET", "/api/sessions/" + aliceSid, undefined, adminTok)).status, 404, "删除后 404");
+  });
+  await test("p8.108: 会话设置写权限（码=可见即可改 / 匿名禁改 / 协议随智能体不可单改）", async () => {
+    const gen = await adminFetch("POST", "/api/admin/access-codes", { code: "666688", hours: 1 }, adminTok);
+    assert.strictEqual(gen.status, 201);
+    const codeJar2 = makeJar();
+    const lg2 = await jarFetch(codeJar2, "POST", "/api/auth/access-code", { code: "666688" });
+    assert.strictEqual(lg2.status, 200);
+    // 码主体建码桶会话 → 可改（名称 + 音频接收）
+    const c3 = await jarFetch(codeJar2, "POST", "/api/sessions", { name: "码桶P8108" });
+    assert.strictEqual(c3.status, 201, c3.data && c3.data.detail);
+    const codeSid2 = c3.data.session.id;
+    const pu1 = await jarFetch(codeJar2, "PUT", "/api/sessions/" + codeSid2, { name: "码桶P8108改", audio_remote: { enabled: true, preferred_device: "D1" } });
+    assert.strictEqual(pu1.status, 200, "码主体改己有码桶会话 200: " + (pu1.data && pu1.data.detail));
+    assert.strictEqual(pu1.data.session.name, "码桶P8108改");
+    assert.strictEqual(pu1.data.session.audio_remote.enabled, true);
+    assert.strictEqual(pu1.data.session.audio_remote.preferred_device, "D1");
+    // 码主体对共享会话 = 可见即可改
+    const sharedList = (await api("GET", "/api/sessions")).data.sessions;
+    const shared0 = sharedList.find((s) => (s.access_mode || "shared") === "shared");
+    assert.ok(shared0, "存在共享会话");
+    const pu2 = await jarFetch(codeJar2, "PUT", "/api/sessions/" + shared0.id, { name: shared0.name });
+    assert.strictEqual(pu2.status, 200, "码主体改共享会话（可见即可改）200: " + (pu2.data && pu2.data.detail));
+    assert.strictEqual(pu2.data.session.name, shared0.name, "共享会话名未被篡改");
+    // 匿名（无凭证）PUT → 403 匿名禁改
+    const pu3 = await api("PUT", "/api/sessions/" + shared0.id, { name: "anon-hack" });
+    assert.strictEqual(pu3.status, 403, "匿名改会话设置 403");
+    assert.ok(pu3.data.detail.includes("匿名"), "detail 提示匿名不可修改: " + pu3.data.detail);
+    // 协议随智能体：PUT 携带 protocol 被忽略（会话协议不变）
+    const pu4 = await adminFetch("PUT", "/api/sessions/" + codeSid2, { protocol: "openai", name: "码桶P8108终" }, adminTok);
+    assert.strictEqual(pu4.status, 200);
+    assert.strictEqual(pu4.data.session.protocol, c3.data.session.protocol, "PUT protocol 被忽略（协议归智能体配置）");
+    assert.strictEqual(pu4.data.session.name, "码桶P8108终");
+    assert.strictEqual((await adminFetch("DELETE", "/api/sessions/" + codeSid2, undefined, adminTok)).status, 200, "清理");
   });
   await test("p3: 智能体 API（落地页列表/详情/管理 CRUD）", async () => {
     const anonOn = await api("GET", "/api/agents");

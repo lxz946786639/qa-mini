@@ -12,6 +12,22 @@ function ownWrite(principal, s) {
   return !!(principal && principal.kind === "user" && s && s.access_mode === "user" && s.user_id === principal.userId);
 }
 
+// P8.108：会话设置写权限（PUT /api/sessions/:id）——
+//   admin = 全部；user = 私有桶属主（同 ownWrite）；
+//   code = 「可见即可改」（己有码桶 + 共享桶，与 canView 口径一致）；
+//   anon = 不可修改（前端同时隐藏「设置/重命名」入口，双保险）
+function canWriteSession(principal, s) {
+  if (!principal || !s) return false;
+  if (principal.kind === "admin") return true;
+  const mode = s.access_mode || "shared"; // 缺省 = 共享（遗留）
+  if (principal.kind === "user") return mode === "user" && s.user_id === principal.userId;
+  if (principal.kind === "code") {
+    if (mode === "code") return !!principal.codeId && s.access_code_id === principal.codeId;
+    return mode === "shared"; // 共享桶对码主体可见 = 可改
+  }
+  return false; // anon 及其他未知 kind
+}
+
 function register(router, ctx) {
   const viewer403 = (req, urlObj, res) => {
     if (!ctx.auth.viewerOk(req, urlObj)) {
@@ -182,7 +198,11 @@ function register(router, ctx) {
   });
   router.regex("PUT", /^\/api\/sessions\/([a-zA-Z0-9]+)$/, async (req, res, ctx_, urlObj, params) => {
     const p = ctx.auth.principal(req, urlObj);
-    if (!ctx.auth.isAdmin(req, urlObj) && !ownWrite(p, ctx.manager.sessionById(params[0]))) {
+    // P8.108：匿名访问不得修改会话设置（前端隐藏入口，服务端兜底）
+    if (!ctx.auth.isAdmin(req, urlObj) && p && p.kind === "anon") {
+      return sendJSON(res, 403, { ok: false, detail: "匿名访问不可修改会话设置" });
+    }
+    if (!ctx.auth.isAdmin(req, urlObj) && !canWriteSession(p, ctx.manager.sessionById(params[0]))) {
       return sendJSON(res, 401, { ok: false, detail: "需要管理权限" });
     }
     const id = params[0];
@@ -194,6 +214,8 @@ function register(router, ctx) {
     }
     // P8.53：会话级协议配置仅管理可改 —— 非 admin（用户属主 / 访问码）静默忽略 protocol_config（保持原值）
     if (!ctx.auth.isAdmin(req, urlObj)) delete body.protocol_config;
+    // P8.108：问答协议归智能体配置，会话不可单独配置 —— PUT 不再接受 protocol（静默忽略）
+    delete body.protocol;
     if (body.protocol_config !== undefined &&
         (typeof body.protocol_config !== "object" || body.protocol_config === null || Array.isArray(body.protocol_config))) {
       return sendJSON(res, 400, { ok: false, detail: "protocol_config 必须是对象（按协议分组：{ 协议: { 字段: 值 } }）" });

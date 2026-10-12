@@ -2,24 +2,21 @@
 <script setup lang="ts">
 // 会话设置（P7.9 按重构前 public/ 会话抽屉重排版；P8.7 内容分类为 5 个 tab，
 // 缩短弹窗高度；P8.67 行距统一：字段注记并入 label 槽位、token 警示贴控制项下、
-// 独立提示不再占 form-item 行距、弹窗体超高内部滚动）：自含 el-dialog（头部/主体/底部）。tab = 基本（名称/问答协议/
+// 独立提示不再占 form-item 行距、弹窗体超高内部滚动）：自含 el-dialog（头部/主体/底部）。tab = 基本（名称/
 // 提问续接）/ 协议配置（修改后需测试通过才能保存，含测试守护）/ EchoScribe（会话ID/
 // 推送token/配置片段/body 值，admin 页签）/ 音频（电脑输出音频接收 + 首选设备）/
 // 管理（重置后端上下文，admin 页签）；底部 = 保存状态 + 删除会话 + 保存。
-// 服务端契约：PUT /api/sessions/:id（admin 或本桶拥有者；protocol_config 按协议分组，
-// 空值丢弃 = 回退（智能体/全局）默认（P8.81 三层：全局 ← 智能体 ← 会话）；**P8.53 protocol_config 仅管理生效**，非 admin 静默忽略）；
+// 服务端契约：PUT /api/sessions/:id（**P8.108 写权限**：admin 全部 / 用户 = 私有桶属主 /
+// 访问码 = 可见即可改（己有码桶 + 共享桶）/ 匿名 403；**P8.108 协议归智能体配置**——
+// 基本页签不再含「问答协议」，PUT 不接受 protocol（form.protocol 只读自会话，仅供
+// admin 协议配置页签定位）；protocol_config 按协议分组，空值丢弃 = 回退（智能体/全局）
+// 默认（P8.81 三层：全局 ← 智能体 ← 会话）；**P8.53 protocol_config 仅管理生效**，非 admin 静默忽略）；
 // POST .../protocol-test（管理）；POST .../reset（管理）。
 // P8.53：协议配置页签仅 admin 可见（普通用户/访问码/匿名只余 基本/音频 等页签）。
 import { computed, reactive, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { api } from "../api";
 
-const PROTOCOLS = [
-  { value: "ragflow", label: "知识引擎（聊天助手）" },
-  { value: "openai", label: "openai · OpenAI 兼容" },
-  { value: "dify", label: "编排引擎（对话流）" },
-  { value: "generic", label: "generic · 第三方通用" }
-];
 const CFG_FIELDS: Record<string, { key: string; label: string; secret?: boolean; textarea?: boolean }[]> = {
   ragflow: [
     { key: "url", label: "RAGFlow URL" },
@@ -96,17 +93,8 @@ function cfgDirty(): boolean { return draftKey(form.protocol) !== savedKey(form.
 function cfgTestedNow(): boolean { return tested.proto === form.protocol && tested.key === draftKey(form.protocol); }
 
 watch(() => props.session && props.session.id, () => { fill(); }, { immediate: true });
-watch(() => form.protocol, () => {
-  form.config = { url: "", api_key: "", chat_id: "", model: "", body: "", user: "" };
-  const pc = (props.session && props.session.protocol_config) || {};
-  const cur = pc[form.protocol] || {};
-  for (const f of fields.value) {
-    const v = cur[f.key];
-    if (typeof v === "string") form.config[f.key] = v;
-  }
-  tested.proto = ""; tested.key = ""; // 切协议 = 草稿重置，需重新测试
-  testState.text = ""; testState.ok = null;
-});
+// P8.108：「问答协议」选择器已移除（协议归智能体配置，会话不可单独配置）——
+// form.protocol 只读自会话（fill()），不再有切协议重填草稿的 watcher
 function fill() {
   const s = props.session;
   if (!s) return;
@@ -141,8 +129,9 @@ async function save() {
     return;
   }
   saveState.text = "保存中…"; saveState.cls = "";
+  // P8.108：不再提交 protocol（协议归智能体配置；服务端亦忽略）
   const body: Record<string, any> = {
-    name: form.name, protocol: form.protocol, continue_session: form.continue_session,
+    name: form.name, continue_session: form.continue_session,
     audio_remote: { enabled: form.audio_enabled, preferred_device: form.preferred_device }
   };
   // P8.53：协议配置仅管理可改 —— 非 admin 不提交 protocol_config（服务端亦忽略）
@@ -253,14 +242,10 @@ function copyText(t: string, tip?: string) {
             <el-form-item label="会话名称（≤40）">
               <el-input v-model="form.name" maxlength="40" show-word-limit placeholder="给这个会话起个名字" />
             </el-form-item>
-            <el-form-item label="问答协议">
-              <el-select v-model="form.protocol">
-                <el-option v-for="p in PROTOCOLS" :key="p.value" :label="p.label" :value="p.value" />
-              </el-select>
-            </el-form-item>
             <el-form-item>
               <el-switch v-model="form.continue_session" active-text="提问续接本会话（语音追问带上下文）" />
             </el-form-item>
+            <!-- P8.108：「问答协议」选择器移除（协议归智能体配置，会话不可单独配置） -->
           </el-form>
         </el-tab-pane>
         <!-- P8.53：会话级协议配置仅管理可改（普通用户/访问码/匿名不展示该页签） -->

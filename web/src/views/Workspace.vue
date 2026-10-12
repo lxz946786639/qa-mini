@@ -869,8 +869,9 @@ onBeforeUnmount(() => {
                 <span class="ws-sess-ellipsis"><el-icon><MoreFilled /></el-icon></span>
                 <template #dropdown>
                   <el-dropdown-menu>
-                    <el-dropdown-item v-if="s.id === sess.currentSid" command="settings">设置</el-dropdown-item>
-                    <el-dropdown-item command="rename">重命名</el-dropdown-item>
+                    <!-- P8.108：匿名不得修改会话配置 —— 设置/重命名入口对匿名（principal=null）隐藏；服务端 PUT 亦 403 兜底 -->
+                    <el-dropdown-item v-if="s.id === sess.currentSid && auth.principal" command="settings">设置</el-dropdown-item>
+                    <el-dropdown-item v-if="auth.principal" command="rename">重命名</el-dropdown-item>
                     <el-dropdown-item command="del" divided>删除</el-dropdown-item>
                   </el-dropdown-menu>
                 </template>
