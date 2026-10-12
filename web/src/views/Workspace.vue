@@ -286,6 +286,20 @@ async function onSettingsSaved() {
 }
 
 const agentSessions = computed(() => (agentId.value ? sess.agentSessions(agentId.value) : []));
+// P8.106：会话列表过滤（全部 / 仅自己）——「仅自己」= 私有桶（access_mode=user，仅自己+管理员可见）；
+// 过滤只影响列表显示，不改变已打开会话与 ?sid 深链行为；选择记忆于 localStorage
+type ListFilter = "all" | "mine";
+const listFilter = ref<ListFilter>(
+  (() => { try { return localStorage.getItem("echoanswer-session-filter") === "mine" ? "mine" : "all"; } catch { return "all"; } })()
+);
+function setFilter(f: ListFilter) {
+  listFilter.value = f;
+  try { localStorage.setItem("echoanswer-session-filter", f); } catch { /* 忽略 */ }
+}
+const mineCount = computed(() => agentSessions.value.filter((s) => bucketKey(s) === "mine").length);
+const visibleSessions = computed(() =>
+  listFilter.value === "mine" ? agentSessions.value.filter((s) => bucketKey(s) === "mine") : agentSessions.value
+);
 // SSE 连接状态徽标（sse 在下方顶层声明：useSse 注册组件生命周期）
 const sseDot = computed(() => ({
   "dot-open": sse.status.value === "open",
@@ -529,7 +543,8 @@ async function initSessions() {
   listLoading.value = false;
   const mine = agentSessions.value;
   const qSid = typeof route.query.sid === "string" ? route.query.sid : "";
-  const target = (qSid && mine.find((v) => v.id === qSid)) || mine[0];
+  // P8.106：默认选中跟随过滤视图（?sid 深链恒优先；过滤视图为空时回落全量）
+  const target = (qSid && mine.find((v) => v.id === qSid)) || visibleSessions.value[0] || mine[0];
   if (target) await openSession(target.id);
   else await createSession(); // P8.83：匿名同享（该智能体允许匿名时）首次访问无会话 → 新建提示（落共享桶）
 }
@@ -572,7 +587,7 @@ async function deleteSession(sid: string, name: string) {
   const r = await sess.remove(sid);
   if (r.ok) {
     ElMessage.success("已删除");
-    const rest = agentSessions.value[0];
+    const rest = visibleSessions.value[0] || agentSessions.value[0];
     if (rest) await openSession(rest.id);
     else { cards.value = []; router.replace("/agents/" + encodeURIComponent(agentCode.value)); }
   } else ElMessage.error(r.data?.detail || "删除失败"); // P8.79：透传服务端原因（无权限 =「您无权限删除…」）
@@ -831,11 +846,16 @@ onBeforeUnmount(() => {
           <button class="ws-side-close" title="关闭会话列表" @click="sideOpen = false"><el-icon><Close /></el-icon></button>
         </span>
       </div>
+      <div v-if="!listLoading" class="ws-side-filter">
+        <button type="button" class="ws-filter-btn" :class="{ on: listFilter === 'all' }" @click="setFilter('all')">全部<em>{{ agentSessions.length }}</em></button>
+        <button type="button" class="ws-filter-btn" :class="{ on: listFilter === 'mine' }" @click="setFilter('mine')">仅自己<em>{{ mineCount }}</em></button>
+      </div>
       <div v-if="listLoading" class="ws-side-empty">加载中…</div>
       <div v-else-if="!agentSessions.length" class="ws-side-empty">该智能体下还没有会话</div>
+      <div v-else-if="!visibleSessions.length" class="ws-side-empty">暂无私有会话，点右上「+」新建</div>
       <ul v-else class="ws-sess-list">
         <li
-          v-for="s in agentSessions"
+          v-for="s in visibleSessions"
           :key="s.id"
           :class="{ on: s.id === sess.currentSid }"
           :title="s.name + ' · 会话ID ' + s.id"

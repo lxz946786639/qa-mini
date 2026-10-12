@@ -218,6 +218,7 @@ body {
   /* P8.68 修复：P8.66 移除 .ws-side-foot 时误删分组选择器末行（display:none 丢失），
      title/list/empty 并入 head 规则 → 窄轨下标题换行、列表被压扁出滚动条 */
   .ws-app.side-collapsed .ws-side-title,
+  .ws-app.side-collapsed .ws-side-filter,
   .ws-app.side-collapsed .ws-sess-list,
   .ws-app.side-collapsed .ws-side-empty { display: none; }
   .ws-app.side-collapsed .ws-side-head { flex-direction: column; gap: 6px; justify-content: center; padding: 10px 4px; }
@@ -255,6 +256,16 @@ body {
 }
 .ws-side-close:hover { color: var(--text); background: var(--card); }
 .ws-side-empty { color: var(--text-dim); font-size: 13px; padding: 20px 14px; }
+/* P8.106：会话列表过滤（全部 / 仅自己） */
+.ws-side-filter { display: flex; gap: 6px; padding: 8px 12px 0; flex: none; }
+.ws-filter-btn {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  font-size: 12px; color: var(--text-dim); background: none;
+  border: 1px solid var(--border); border-radius: 7px; padding: 3px 8px; cursor: pointer;
+}
+.ws-filter-btn em { font-style: normal; font-size: 11px; opacity: 0.75; }
+.ws-filter-btn:hover { color: var(--text); background: var(--card); }
+.ws-filter-btn.on { color: var(--accent); border-color: var(--accent-soft); background: var(--card); }
 .ws-sess-list { list-style: none; margin: 0; padding: 8px; overflow-y: auto; flex: 1; }
 .ws-sess-list li {
   padding: 9px 10px; border-radius: 8px; cursor: pointer;
