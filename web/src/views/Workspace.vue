@@ -186,10 +186,9 @@ async function openAudioPanel() {
     return;
   }
   const s = currentSession.value;
-  if (!s || !s.token) {
-    ElMessage.warning("查看模式：音频识别不可用（需 EchoScribe 对接）");
-    return;
-  }
+  // P8.109：音频识别「可见即可用」——非管理视图不再剥离会话 token，服务端 /api/audio/*
+  // 支持按主体 session_id 解析（canView 口径），故移除原 !s.token「查看模式」门控
+  if (!s) return;
   if (!s.audio_remote || s.audio_remote.enabled !== true) {
     ElMessage.warning("本会话未启用「电脑输出音频接收」（会话设置 → 启用）");
     return;

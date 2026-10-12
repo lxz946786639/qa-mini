@@ -10,6 +10,7 @@
 const { AsrError, transcribe: asrTranscribe } = require("../../lib/asr");
 const { QaError } = require("../../lib/sse");
 const { parseJSONBody, sendJSON } = require("../middleware");
+const { canView } = require("./principal");
 
 const LISTEN_POLL_MS = 2500;
 const LISTEN_MAX_S = 120;
@@ -73,10 +74,32 @@ function createAudioListenService(ctx) {
       job.ac = null;
     }
   }
-  async function resolveListenDevice(token, body) {
+  // P8.109：会话解析（可见即可用）——token 优先（EchoScribe / 管理视图兼容，无主体校验）；
+  // 无 token 时按已认证主体 + session_id 解析（canView 口径：可见即可用）。
+  // 会话不存在 = 404；显式无效凭证（null 主体）= 401 不匿名回退；可见主体不可见 = 404（不泄露存在性）
+  function resolveSession(token, sessionId, req, urlObj) {
+    token = typeof token === "string" ? token.trim() : "";
+    if (token) {
+      const session = ctx.manager.byToken(token);
+      if (!session) return { err: [401, { ok: false, detail: "token 未知" }] };
+      return { session };
+    }
+    sessionId = typeof sessionId === "string" ? sessionId.trim() : "";
+    if (sessionId) {
+      const session = ctx.manager.sessionById(sessionId);
+      if (!session) return { err: [404, { ok: false, detail: "会话不存在: " + sessionId }] };
+      const p = ctx.auth.principal(req, urlObj);
+      if (!p) return { err: [401, { ok: false, detail: "需要有效凭证（显式无效凭证不匿名回退）" }] };
+      if (!canView(p, session)) return { err: [404, { ok: false, detail: "会话不存在（或无权访问）" }] };
+      return { session };
+    }
+    return { err: [401, { ok: false, detail: "token 或 session_id 必填" }] };
+  }
+  async function resolveListenDevice(token, body, req, urlObj) {
     // 鉴权 + 设备解析（与 capture 同语义：缺省 = preferred_device，唯一流自动用之）
-    const session = ctx.manager.byToken(token);
-    if (!session) return { err: [401, { ok: false, detail: "token 未知" }] };
+    const r = resolveSession(token, body && body.session_id, req, urlObj);
+    if (r.err) return r;
+    const session = r.session;
     const ar = session.audio_remote || {};
     let device = typeof body.device === "string" ? body.device.trim() : "";
     if (!device && typeof ar.preferred_device === "string") device = ar.preferred_device.trim();
@@ -91,14 +114,16 @@ function createAudioListenService(ctx) {
     }
     return { session, device };
   }
-  async function handleAudioListen(req, res) {
+  async function handleAudioListen(req, res, urlObj) {
     let body;
     try { body = await parseJSONBody(req); } catch (e) {
       return sendJSON(res, 400, { ok: false, detail: e.__badBody ? e.message : String(e.message || e) });
     }
+    // P8.109：token 或 session_id 任一即可（主体路径 = 可见即可用）
     const token = typeof body.token === "string" ? body.token.trim() : "";
-    if (!token) return sendJSON(res, 401, { ok: false, detail: "token 必填" });
-    const r = await resolveListenDevice(token, body);
+    const sessionId = typeof body.session_id === "string" ? body.session_id.trim() : "";
+    if (!token && !sessionId) return sendJSON(res, 401, { ok: false, detail: "token 或 session_id 必填" });
+    const r = await resolveListenDevice(token, body, req, urlObj);
     if (r.err) return sendJSON(res, r.err[0], r.err[1]);
     const { session, device } = r;
     const a = asrSection();
@@ -111,15 +136,18 @@ function createAudioListenService(ctx) {
     listenTick(job); // 立即来一段（0.5s 音频即可出预览）
     return sendJSON(res, 200, { ok: true, session_id: session.id, device, state: "listening" });
   }
-  async function handleAudioListenStop(req, res, cancel) {
+  async function handleAudioListenStop(req, res, cancel, urlObj) {
     let body;
     try { body = await parseJSONBody(req); } catch (e) {
       return sendJSON(res, 400, { ok: false, detail: e.__badBody ? e.message : String(e.message || e) });
     }
+    // P8.109：token 或 session_id 任一即可（主体路径 = 可见即可用）
     const token = typeof body.token === "string" ? body.token.trim() : "";
-    if (!token) return sendJSON(res, 401, { ok: false, detail: "token 必填" });
-    const session = ctx.manager.byToken(token);
-    if (!session) return sendJSON(res, 401, { ok: false, detail: "token 未知" });
+    const sessionId = typeof body.session_id === "string" ? body.session_id.trim() : "";
+    if (!token && !sessionId) return sendJSON(res, 401, { ok: false, detail: "token 或 session_id 必填" });
+    const r0 = resolveSession(token, sessionId, req, urlObj);
+    if (r0.err) return sendJSON(res, r0.err[0], r0.err[1]);
+    const session = r0.session;
     const ar = session.audio_remote || {};
     let device = typeof body.device === "string" ? body.device.trim() : "";
     if (!device && typeof ar.preferred_device === "string") device = ar.preferred_device.trim();

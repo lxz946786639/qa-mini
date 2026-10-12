@@ -2186,6 +2186,46 @@ const REF_FOOTER = "\n\n---\n**参考来源**：文档A.pdf";
     assert.strictEqual(pu4.data.session.name, "码桶P8108终");
     assert.strictEqual((await adminFetch("DELETE", "/api/sessions/" + codeSid2, undefined, adminTok)).status, 200, "清理");
   });
+  await test("p8.109: 音频识别可见即可用（主体 session_id 路径；token 路径不变）", async () => {
+    // 匿名建共享会话（P8.82）→ 管理启用「电脑输出音频接收」
+    const cs = await api("POST", "/api/sessions", { name: "音频P8109" });
+    assert.strictEqual(cs.status, 201, cs.data && cs.data.detail);
+    const aSid9 = cs.data.session.id;
+    assert.strictEqual(cs.data.session.access_mode, "shared");
+    assert.strictEqual((await adminFetch("PUT", "/api/sessions/" + aSid9, { audio_remote: { enabled: true, preferred_device: "" } }, adminTok)).status, 200);
+    // 码主体：session_id 列共享会话设备（可见即可用）
+    const gen = await adminFetch("POST", "/api/admin/access-codes", { code: "666699", hours: 1 }, adminTok);
+    assert.strictEqual(gen.status, 201);
+    const codeJar3 = makeJar();
+    const lg3 = await jarFetch(codeJar3, "POST", "/api/auth/access-code", { code: "666699" });
+    assert.strictEqual(lg3.status, 200);
+    const gs = await jarFetch(codeJar3, "GET", "/api/audio/stream?session_id=" + aSid9);
+    assert.strictEqual(gs.status, 200, "码主体 session_id 列设备 200: " + (gs.data && gs.data.detail));
+    assert.strictEqual(gs.data.enabled, true);
+    assert.ok(Array.isArray(gs.data.streams));
+    // 无推流 → 开始识别 = 409 设备未在接收（证明会话解析与权限通过，而非 401）
+    const ls = await jarFetch(codeJar3, "POST", "/api/audio/listen", { session_id: aSid9, device: "D-none" });
+    assert.strictEqual(ls.status, 409, "无推流 → 409: " + (ls.data && ls.data.detail));
+    // 匿名（无凭证）在共享会话同样可用（可见即可用）
+    assert.strictEqual((await api("GET", "/api/audio/stream?session_id=" + aSid9)).status, 200, "匿名共享会话可用 200");
+    // 码桶：不可见主体 → 404（不泄露存在性）
+    const c4 = await jarFetch(codeJar3, "POST", "/api/sessions", { name: "码桶音频" });
+    assert.strictEqual(c4.status, 201);
+    const codeSid9 = c4.data.session.id;
+    assert.strictEqual((await api("GET", "/api/audio/stream?session_id=" + codeSid9)).status, 404, "匿名不可见码桶 404");
+    assert.strictEqual((await jarFetch(aliceJar, "GET", "/api/audio/stream?session_id=" + codeSid9)).status, 404, "用户不可见码桶 404");
+    assert.strictEqual((await jarFetch(codeJar3, "POST", "/api/audio/listen", { session_id: codeSid9 })).status, 409, "码主体己有码桶可解析（409 无设备）");
+    // token 路径不变（EchoScribe / 管理兼容，无需凭证）
+    const adm = await adminFetch("GET", "/api/sessions/" + aSid9, undefined, adminTok);
+    const tok9 = adm.data.session.token;
+    assert.ok(tok9, "管理视图携带 token");
+    assert.strictEqual((await api("GET", "/api/audio/stream?token=" + encodeURIComponent(tok9))).status, 200, "token 路径仍可用（无凭证）");
+    assert.strictEqual((await api("GET", "/api/audio/stream")).status, 401, "无 token 无 session_id → 401");
+    assert.strictEqual((await api("GET", "/api/audio/stream?session_id=" + aSid9 + "&admin=bogus-token")).status, 401, "显式无效凭证不匿名回退 401");
+    // 清理
+    assert.strictEqual((await adminFetch("DELETE", "/api/sessions/" + aSid9, undefined, adminTok)).status, 200);
+    assert.strictEqual((await adminFetch("DELETE", "/api/sessions/" + codeSid9, undefined, adminTok)).status, 200);
+  });
   await test("p3: 智能体 API（落地页列表/详情/管理 CRUD）", async () => {
     const anonOn = await api("GET", "/api/agents");
     assert.strictEqual(anonOn.status, 200);

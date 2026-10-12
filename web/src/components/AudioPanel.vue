@@ -4,7 +4,8 @@
 // 设备下拉（GET /api/audio/stream?token=）+ 开始识别 / 停止识别（定稿）/ 重新开始 / 取消；
 // 中间识别走 SSE audio_listen partial（Workspace 转发 handleListenEvent）；
 // 定稿 emit finalized(text) → Workspace 按「自动发送」开关处理。
-// 仅管理视图（含 token）可用；会话须 audio_remote.enabled = true。
+// P8.109「可见即可用」：凭据 = token（管理视图）或 session_id（非管理视图，服务端按主体
+// canView 解析）；会话须 audio_remote.enabled = true。
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
 import { Headset } from "@element-plus/icons-vue";
@@ -17,7 +18,7 @@ const emit = defineEmits<{
   (e: "state", listening: boolean): void; // P7.10：识别状态外抛（Workspace 按钮「识别中…」+ 语音/音频互斥）
 }>();
 
-const S = props.session; // { id, token, audio_remote: { enabled, preferred_device } }
+const S = props.session; // { id, token?, audio_remote: { enabled, preferred_device } }（token 仅管理视图携带）
 
 const device = ref("");
 const listening = ref(false);
@@ -40,15 +41,17 @@ function fmtBytes(n: any): string {
 
 async function refreshDevices() {
   const s = props.session;
-  if (!s || !s.token) { streams.value = []; return; }
+  if (!s || !s.id) { streams.value = []; return; }
   try {
-    const r = await api<{ ok?: boolean; streams?: any[] }>(
-      "/api/audio/stream?token=" + encodeURIComponent(s.token)
-    );
+    // P8.109：管理视图带 token；非管理视图按 session_id 主体解析（可见即可用）
+    const q = s.token
+      ? "token=" + encodeURIComponent(s.token)
+      : "session_id=" + encodeURIComponent(s.id);
+    const r = await api<{ ok?: boolean; streams?: any[] }>("/api/audio/stream?" + q);
     if (r.ok) streams.value = r.data.streams || [];
   } catch { streams.value = []; }
   // P7.10：供调用方提示「无正在接收的设备」
-  if (!s || !s.token) return streams.value;
+  if (!s || !s.id) return streams.value;
   // 保留当前选择；非直播设备禁用（沿用旧语义）
   const prev = device.value;
   const liveList = streams.value.filter((x) => x.ms_since_last_frame != null && x.ms_since_last_frame < 5000);
@@ -65,7 +68,7 @@ async function start() {
   if (!device.value) { ElMessage.warning("无可选音频设备（等 EchoScribe 推流后重试）"); return; }
   busy.value = true;
   try {
-    const r = await api("/api/audio/listen", { body: { token: s.token, device: device.value } });
+    const r = await api("/api/audio/listen", { body: { token: s.token, session_id: s.id, device: device.value } });
     if (r.ok) {
       setListening(true);
       interim.value = "识别中…";
@@ -81,7 +84,7 @@ async function stop() {
   if (!s) return;
   try {
     const r = await api<{ text?: string }>(
-      "/api/audio/listen/stop", { body: { token: s.token, device: device.value } }
+      "/api/audio/listen/stop", { body: { token: s.token, session_id: s.id, device: device.value } }
     );
     if (r.ok) await finalize(r.data.text || "");
     else { ElMessage.error("停止失败: " + (r.data.detail || ("HTTP " + r.status))); }
@@ -95,7 +98,7 @@ async function cancelListen() {
   const s = props.session;
   if (!s) return;
   try {
-    await api("/api/audio/listen/cancel", { body: { token: s.token, device: device.value } });
+    await api("/api/audio/listen/cancel", { body: { token: s.token, session_id: s.id, device: device.value } });
   } catch { /* 忽略 */ }
   interim.value = "";
   ElMessage.info("已取消识别（文本已丢弃）");
@@ -105,7 +108,7 @@ async function restart() {
   const s = props.session;
   if (!s) return;
   try {
-    await api("/api/audio/listen/cancel", { body: { token: s.token, device: device.value } });
+    await api("/api/audio/listen/cancel", { body: { token: s.token, session_id: s.id, device: device.value } });
   } catch { /* 忽略 */ }
   setListening(false);
   interim.value = "";
@@ -145,7 +148,7 @@ function handleListenEvent(d: any) {
 function reset() {
   const s = props.session;
   if (listening.value && s) {
-    api("/api/audio/listen/cancel", { body: { token: s.token, device: device.value } }).catch(() => {});
+    api("/api/audio/listen/cancel", { body: { token: s.token, session_id: s.id, device: device.value } }).catch(() => {});
   }
   setListening(false);
   interim.value = "";

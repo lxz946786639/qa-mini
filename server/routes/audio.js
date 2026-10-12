@@ -5,6 +5,7 @@
 //  POST /api/audio/listen(+stop/cancel)  实时识别（凭据 = body.token）
 //  GET  /api/audio/stream   该会话正在接收的设备列表（凭据 = ?token=）
 const { sendJSON, parseJSONBody } = require("../middleware");
+const { canView } = require("../services/principal");
 const { AsrError, transcribe: asrTranscribe } = require("../../lib/asr");
 const { QaError } = require("../../lib/sse");
 const { createFrameParser } = require("../../lib/audio_stream");
@@ -179,16 +180,31 @@ function register(router, ctx) {
   });
 
   // ---- 实时识别：开始 / 停止（定稿）/ 取消（丢弃）----
-  router.exact("POST", "/api/audio/listen", (req, res) => ctx.listen.handleAudioListen(req, res));
-  router.exact("POST", "/api/audio/listen/stop", (req, res) => ctx.listen.handleAudioListenStop(req, res, false));
-  router.exact("POST", "/api/audio/listen/cancel", (req, res) => ctx.listen.handleAudioListenStop(req, res, true));
+  // P8.109：body { token?, session_id?, device? } —— token 优先（EchoScribe/管理兼容）；
+  // 无 token 按已认证主体 + session_id 解析（可见即可用；不可见 = 404）
+  router.exact("POST", "/api/audio/listen", (req, res, ctx_, urlObj) => ctx.listen.handleAudioListen(req, res, urlObj));
+  router.exact("POST", "/api/audio/listen/stop", (req, res, ctx_, urlObj) => ctx.listen.handleAudioListenStop(req, res, false, urlObj));
+  router.exact("POST", "/api/audio/listen/cancel", (req, res, ctx_, urlObj) => ctx.listen.handleAudioListenStop(req, res, true, urlObj));
 
-  // ---- GET /api/audio/stream?token=：该会话正在接收的设备列表（抽屉实时刷新用）----
+  // ---- GET /api/audio/stream?token= 或 ?session_id=（P8.109 主体路径）：
+  //      该会话正在接收的设备列表（音频面板实时刷新用）----
   router.exact("GET", "/api/audio/stream", (req, res, ctx_, urlObj) => {
     const token = (urlObj.searchParams.get("token") || "").trim();
-    if (!token) return sendJSON(res, 401, { ok: false, detail: "token 必填" });
-    const session = ctx.manager.byToken(token);
-    if (!session) return sendJSON(res, 401, { ok: false, detail: "token 未知" });
+    const sid = (urlObj.searchParams.get("session_id") || "").trim();
+    let session;
+    if (token) {
+      session = ctx.manager.byToken(token);
+      if (!session) return sendJSON(res, 401, { ok: false, detail: "token 未知" });
+    } else if (sid) {
+      // P8.109：主体路径（可见即可用）——会话不存在 404；无效凭证 401 不匿名回退；不可见 404
+      session = ctx.manager.sessionById(sid);
+      if (!session) return sendJSON(res, 404, { ok: false, detail: "会话不存在: " + sid });
+      const p = ctx.auth.principal(req, urlObj);
+      if (!p) return sendJSON(res, 401, { ok: false, detail: "需要有效凭证（显式无效凭证不匿名回退）" });
+      if (!canView(p, session)) return sendJSON(res, 404, { ok: false, detail: "会话不存在（或无权访问）" });
+    } else {
+      return sendJSON(res, 401, { ok: false, detail: "token 或 session_id 必填" });
+    }
     return sendJSON(res, 200, {
       ok: true,
       session_id: session.id,
