@@ -282,7 +282,9 @@ body {
 .ws-sess-menu { flex: none; }
 .ws-sess-ellipsis { color: var(--text-dim); padding: 0 4px; cursor: pointer; }
 .ws-sess-ellipsis:hover { color: var(--accent); }
-.ws-sess-meta { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+/* P8.112：出现音频推流徽标（第三枚）时单行溢出侧栏宽度，日期时间被挤穿会话列表右缘——
+   允许换行：时间放不下时折到下一行（徽标下方左对齐），不再穿透；overflow 兜底极端窄宽 */
+.ws-sess-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 4px; overflow: hidden; }
 .ws-badge .el-icon { vertical-align: -0.15em; margin-right: 2px; }
 .ws-badge {
   font-size: 10.5px; line-height: 1.5; padding: 0 6px; border-radius: 4px; flex: none;
