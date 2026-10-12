@@ -18,6 +18,8 @@ services:
       - ../data:/app/data        # 会话数据库与运行时配置持久化（项目根下 data/）
     environment:
       - NODE_NO_WARNINGS=1
+      # P8.113：本地时间基准（匿名开放时段/安全监控/仪表盘按本地时间判定；与镜像 ENV 双保险）
+      - TZ=Asia/Shanghai
       # 配置落数据卷：容器重建/镜像升级不丢配置（与 echoanswer.db 同卷，备份 data/ 即全量）
       - ECHOANSWER_CONFIG=/app/data/config.json
     healthcheck:
@@ -41,6 +43,8 @@ services:
     ports:
       - "8443:443"               # ← 宿主机 https 端口（按环境改左侧）
     environment:
+      # P8.113：访问日志时间与宿主机/应用日志一致（本地时区）
+      - TZ=Asia/Shanghai
       # 证书 SAN（IP:..,DNS:.. 逗号分隔；按实际服务器 IP 设置）
       - TLS_SAN=IP:127.0.0.1,DNS:localhost
     volumes:

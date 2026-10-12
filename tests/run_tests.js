@@ -3108,6 +3108,21 @@ const REF_FOOTER = "\n\n---\n**参考来源**：文档A.pdf";
     assert.strictEqual((await adminFetch("PATCH", "/api/admin/agents/p858-a", { enabled: false }, adminTok)).status, 200, "清理");
   });
 
+  // ================= P8.113：匿名开放时段判定（本地时间基准；UTC 容器会判错，见 §10） =================
+  await test("p8.113: anonWindowOpen 时段判定（日期区间 + 每日时段 / 缺省 = 永久全天）", async () => {
+    const { anonWindowOpen } = require("../server/services/principal.js");
+    // 本地 Date 构造（时段窗口本身即「本地时间」语义 → 断言与机器时区无关）
+    const win = { start: "2026-10-01", end: "2026-11-30", dayStart: "18:00", dayEnd: "23:30" };
+    assert.strictEqual(anonWindowOpen(win, new Date(2026, 9, 12, 20, 30)), true, "时段内 20:30");
+    assert.strictEqual(anonWindowOpen(win, new Date(2026, 9, 12, 18, 0)), true, "边界起 18:00");
+    assert.strictEqual(anonWindowOpen(win, new Date(2026, 9, 12, 17, 59)), false, "起前 17:59");
+    assert.strictEqual(anonWindowOpen(win, new Date(2026, 9, 12, 23, 30)), false, "边界止 23:30（不含）");
+    assert.strictEqual(anonWindowOpen(win, new Date(2025, 8, 30, 20, 0)), false, "日期区间前");
+    assert.strictEqual(anonWindowOpen(win, new Date(2026, 11, 1, 20, 0)), false, "日期区间后");
+    assert.strictEqual(anonWindowOpen(null, new Date(2026, 9, 12, 12, 0)), true, "null = 永久");
+    assert.strictEqual(anonWindowOpen({}, new Date(2026, 9, 12, 12, 0)), true, "空对象 = 全天");
+  });
+
   // ================= P8.85：可信反向代理客户端 IP 解析（X-Forwarded-For） =================
   // e2e 客户端自 127.0.0.1 直连 → 信任 127.0.0.1 = 模拟「TLS 侧车」可信跳
   // 置于全量测试末尾：块内 2 次 127.0.0.1 失败登录计入限流计数，避免污染前置块

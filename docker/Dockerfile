@@ -2,6 +2,10 @@
 FROM node:24-alpine
 
 ENV NODE_ENV=production
+# P8.113：容器默认 UTC——匿名开放时段/安全监控/仪表盘按「本地时间」判定，UTC 容器会把
+# 配置的北京时间窗口整体判错（22:10 CST = 14:10 UTC → 18:00–23:30 窗口被判未开放）。
+# Node 24 自带 full-ICU 时区数据，TZ 环境变量即可生效（node:24-alpine 无系统 tzdata 亦可用）。
+ENV TZ=Asia/Shanghai
 WORKDIR /app
 
 # 无 npm 依赖：直接拷贝运行文件（前端构建产物 web/dist 随仓库提交，部署不跑构建；P7 起站点根 = web/dist）
