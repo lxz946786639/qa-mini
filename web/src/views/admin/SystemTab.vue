@@ -21,7 +21,9 @@ const emptyProto = (): ProtoForm => ({ url: "", api_key: "", chat_id: "", model:
 
 const form = reactive({
   protocols: { openai: emptyProto(), dify: emptyProto(), generic: emptyProto(), ragflow: emptyProto() } as Record<string, ProtoForm>,
-  asr: { url: "", api_key: "", model: "", language: "", timeout: 60, max_record_seconds: 1800 }
+  asr: { url: "", api_key: "", model: "", language: "", timeout: 60, max_record_seconds: 1800 },
+  // P8.115：系统品牌（config.brand；留空保存 = 恢复默认 EchoAnswer / 回响答）
+  brand: { title: "", subtitle: "" }
 });
 // P8.43：协议启用状态（全局；protoEnabled[p] !== false = 启用）
 const protoEnabled = reactive<Record<string, boolean>>({ openai: true, dify: true, generic: true, ragflow: true });
@@ -96,8 +98,8 @@ async function testProto(p: string) {
   } finally { protoTest[p].running = false; }
 }
 
-const tab = ref<"proto" | "asr">("proto");
-const busy = ref<"" | "proto" | "asr">("");
+const tab = ref<"proto" | "asr" | "brand">("proto");
+const busy = ref<"" | "proto" | "asr" | "brand">("");
 const asrTest = reactive({ running: false, text: "", ok: null as boolean | null });
 
 onMounted(load);
@@ -117,6 +119,9 @@ async function load() {
   for (const k of ["url", "api_key", "model", "language"]) form.asr[k] = typeof a[k] === "string" ? a[k] : "";
   form.asr.timeout = typeof a.timeout === "number" ? a.timeout : 60;
   form.asr.max_record_seconds = typeof a.max_record_seconds === "number" && Number.isFinite(a.max_record_seconds) ? a.max_record_seconds : 1800;
+  const br = (c.brand && typeof c.brand === "object" ? c.brand : {}) as Record<string, any>; // P8.115
+  form.brand.title = typeof br.title === "string" ? br.title : "";
+  form.brand.subtitle = typeof br.subtitle === "string" ? br.subtitle : "";
 }
 
 function protoPayload() {
@@ -144,6 +149,19 @@ async function saveAsr() {
   try {
     const { ok, data } = await api<any>("/api/config", { method: "PUT", body: { asr: { url: form.asr.url, api_key: form.asr.api_key, model: form.asr.model, language: form.asr.language, timeout: t, max_record_seconds: Math.round(form.asr.max_record_seconds) || 1800 } } });
     if (ok) ElMessage.success("语音输入配置已保存（url 留空 = 停用网页语音输入）");
+    else ElMessage.error(data.detail || "保存失败");
+  } finally { busy.value = ""; }
+}
+
+// P8.115：保存品牌（PUT /api/config 深合并；空串 = 恢复默认，服务端 brandOf 回退 + /api/status 透出）
+async function saveBrand() {
+  const t = String(form.brand.title || "").trim();
+  const s = String(form.brand.subtitle || "").trim();
+  if (t.length > 40 || s.length > 40) { ElMessage.warning("主标题 / 副标题各不超过 40 字符"); return; }
+  busy.value = "brand";
+  try {
+    const { ok, data } = await api<any>("/api/config", { method: "PUT", body: { brand: { title: t, subtitle: s } } });
+    if (ok) ElMessage.success("品牌已保存，全局即时生效（首屏 / 工作区 / 登录页 / 控制台 + 页签标题；留空 = 恢复默认）");
     else ElMessage.error(data.detail || "保存失败");
   } finally { busy.value = ""; }
 }
@@ -237,6 +255,26 @@ async function testAsr() {
         <span v-if="asrTest.text" :class="asrTest.ok ? 'ss-ok' : 'ss-bad'">{{ asrTest.text }}</span>
       </div>
       <el-button type="primary" :loading="busy === 'asr'" @click="saveAsr">保存语音输入配置</el-button>
+    </section>
+      </el-tab-pane>
+
+      <!-- P8.115：品牌外观（config.brand；全局生效：首屏 / 工作区 / 登录页 / 控制台 + 浏览器页签标题） -->
+      <el-tab-pane label="品牌外观" name="brand">
+    <section class="sys-sec">
+      <p class="tab-note">自定义系统大标题（主标题）与副标题，保存后全站全局生效：首屏导航 / Hero 大标题 / 页脚、工作区顶栏「主标题 · 智能体名」、登录页品牌行、控制台侧栏「副标题 · 控制台」及浏览器页签标题。任一项留空保存 = 该项恢复默认（EchoAnswer / 回响答）。</p>
+      <div class="sys-row">
+        <label>主标题（≤40 字符，默认 EchoAnswer）</label>
+        <el-input v-model="form.brand.title" maxlength="40" show-word-limit placeholder="EchoAnswer"></el-input>
+      </div>
+      <div class="sys-row">
+        <label>副标题（≤40 字符，默认 回响答）</label>
+        <el-input v-model="form.brand.subtitle" maxlength="40" show-word-limit placeholder="回响答"></el-input>
+      </div>
+      <div class="sys-row">
+        <label>预览</label>
+        <span class="brand-preview">{{ (form.brand.title || "").trim() || "EchoAnswer" }} {{ (form.brand.subtitle || "").trim() || "回响答" }}</span>
+      </div>
+      <el-button type="primary" :loading="busy === 'brand'" @click="saveBrand">保存品牌设置</el-button>
     </section>
       </el-tab-pane>
 

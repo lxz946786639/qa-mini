@@ -11,6 +11,7 @@ import { ElMessage } from "element-plus";
 import { api } from "../api";
 import { useAuthStore } from "../stores/auth";
 import { useTheme } from "../composables/useTheme";
+import { useBrand } from "../composables/useBrand";
 import { agentIconComponent, normalizeAgentIcon } from "../utils/agentIcon";
 import { LOGO_SVG } from "../utils/brandLogo";
 import { APP_VERSION } from "../version";
@@ -73,6 +74,7 @@ const PROTO: Record<string, { label: string; cls: string; icon: string }> = {
 };
 const router = useRouter();
 const auth = useAuthStore();
+const { brand, loadBrand } = useBrand(); // P8.115：系统品牌（/api/status 拉取，缺省默认）
 const theme = useTheme();
 
 const agents = ref<AgentItem[]>([]);
@@ -403,6 +405,7 @@ function onWheel(e: WheelEvent) {
 
 onMounted(() => {
   auth.me();
+  loadBrand(); // P8.115：系统品牌（导航/Hero/页脚 + 页签标题）
   load();
   revealInit();
   window.addEventListener("scroll", onEdgeScroll, { passive: true });
@@ -441,7 +444,7 @@ onBeforeUnmount(() => {
     <header class="lp-nav">
       <a class="lp-brand" href="/">
         <span v-html="ICONS.logo"></span>
-        <span>EchoAnswer 回响答</span>
+        <span>{{ brand.title }} {{ brand.subtitle }}</span>
       </a>
       <nav class="lp-nav-right" aria-label="主导航">
         <div class="lp-nav-links" ref="navLinksWrap">
@@ -489,7 +492,7 @@ onBeforeUnmount(() => {
       <!-- 区块一：Hero（100vh 视口） -->
       <section id="top" class="lp-hero" :class="{ 'lp-scrolled': edgeIdx !== 0 }">
         <div class="lp-hero-copy">
-          <h1 class="lp-io">回响答</h1>
+          <h1 class="lp-io">{{ brand.subtitle }}</h1>
           <p class="lp-hero-sub lp-io">一款面向线上答辩的即时问答神器</p>
           <p class="lp-hero-slogan lp-io">
             <span>听得见问题，给得出答案。</span>
@@ -677,7 +680,7 @@ onBeforeUnmount(() => {
           <button class="lp-btn lp-btn-soft" type="button" @click="comingSoon">查看文档</button>
         </div>
         </div>
-        <footer class="lp-foot">EchoAnswer v{{ APP_VERSION }} · © 2025-现在 Echo Tech Co., Ltd. All rights reserved.</footer>
+        <footer class="lp-foot">{{ brand.title }} v{{ APP_VERSION }} · © 2025-现在 Echo Tech Co., Ltd. All rights reserved.</footer>
       </section>
     </main>
 

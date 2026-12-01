@@ -8,6 +8,7 @@ import { useTheme } from "../composables/useTheme";
 import { useRouter, useRoute } from "vue-router";
 import { Menu, Sunny, Moon, User, Cpu, Key, Document, Setting, Back, Fold, Expand, Monitor, Odometer, Lock, SwitchButton } from "@element-plus/icons-vue";
 import { LOGO_SVG } from "../utils/brandLogo";
+import { useBrand } from "../composables/useBrand";
 import UsersTab from "./admin/UsersTab.vue";
 import DashboardTab from "./admin/DashboardTab.vue";
 import AgentsTab from "./admin/AgentsTab.vue";
@@ -19,6 +20,7 @@ import SystemTab from "./admin/SystemTab.vue";
 import ProfileDialog from "../components/ProfileDialog.vue";
 
 const auth = useAuthStore();
+const { brand, loadBrand } = useBrand(); // P8.115：系统品牌（侧栏品牌行 + 页签标题）
 const router = useRouter();
 const route = useRoute();
 const checked = ref(false);
@@ -33,7 +35,7 @@ const MENU = [
   { key: "security", icon: Lock, label: "安全监控", sub: "访问 / 提问监测 + 异常检测（爆破 / 高频 / 无效码 / 错误激增）+ IP 封禁（手动 / 自动）与解除" },
   { key: "users", icon: User, label: "用户管理", sub: "管理门户登录账号、角色与状态（建号 / 提权降级 / 停用 / 重置密码 / 权限范围：全部 / 指定 / 无，新建默认最小权限「无」，建号后自动弹窗引导；管理员恒全量）" },
   { key: "audit", icon: Document, label: "审计日志", sub: "admin 操作留痕（初始化 / 建号 / 改密 / 配置 / 会话重置等）" },
-  { key: "sys", icon: Setting, label: "系统设置", sub: "两类配置分 tab：协议全局默认 / 语音识别 ASR" }
+  { key: "sys", icon: Setting, label: "系统设置", sub: "配置分 tab：协议全局默认 / 语音识别 ASR / 品牌外观（P8.115 全局标题副标题自定义）" }
 ];
 // P8.39：当前页签写入 URL（/admin?tab=<key>）——刷新/分享链接保持在对应菜单页；
 // 默认页签（第一项「仪表盘」dash，P8.48）不带参数（URL 干净）
@@ -67,6 +69,7 @@ function toggleSide() {
 }
 
 onMounted(async () => {
+  loadBrand(); // P8.115：系统品牌（/api/status 公开字段；失败 = 内置默认）
   await auth.me();
   if (!auth.isAdmin) {
     // P8.62：非 admin 不再显示「无管理权限」页——未认证 → 登录页（成功后 ?next 自动回跳），
@@ -109,14 +112,14 @@ async function onLogout() {
         <div class="adm-brand-row">
           <router-link to="/" class="brand">
             <span class="adm-brand-logo" v-html="LOGO_SVG"></span>
-            <span class="brand-text">EchoAnswer</span>
+            <span class="brand-text">{{ brand.title }}</span>
           </router-link>
           <!-- P8.31：收起/展开移入侧栏品牌行（Fold/Expand 语义图标，与工作区会话列表同款） -->
           <button class="ws-side-toggle" :title="sideCollapsed ? '展开控制台导航' : '收起控制台导航'" @click="toggleSide">
             <el-icon v-if="sideCollapsed"><Expand /></el-icon><el-icon v-else><Fold /></el-icon>
           </button>
         </div>
-        <span class="adm-brand-sub">回响答 · 控制台</span>
+        <span class="adm-brand-sub">{{ brand.subtitle }} · 控制台</span>
       </div>
       <ul class="adm-nav">
         <li v-for="m in MENU" :key="m.key" :class="{ on: m.key === tab }" :title="m.label" @click="tab = m.key; sideOpen = false">

@@ -3001,6 +3001,29 @@ const REF_FOOTER = "\n\n---\n**参考来源**：文档A.pdf";
     assert.strictEqual(rY.data.protocols.reduce((s, x) => s + x.questions, 0), yRow.total, "协议窗口合计一致");
   });
 
+  await test("p8.115: 系统品牌 config.brand（自定义 + /api/status 全局透出 + 校验）", async () => {
+    const s0 = await api("GET", "/api/status");
+    assert.strictEqual(s0.status, 200);
+    assert.deepStrictEqual(s0.data.brand, { title: "EchoAnswer", subtitle: "回响答" }, "缺省品牌 = 默认");
+    const p1 = await adminFetch("PUT", "/api/config", { brand: { title: "智答 ZhiDa", subtitle: "AI 问答" } }, adminTok);
+    assert.strictEqual(p1.status, 200, "保存品牌: " + JSON.stringify(p1.data));
+    const s1 = await api("GET", "/api/status");
+    assert.deepStrictEqual(s1.data.brand, { title: "智答 ZhiDa", subtitle: "AI 问答" }, "自定义品牌 /api/status 透出");
+    const c1 = await adminFetch("GET", "/api/config", undefined, adminTok);
+    assert.strictEqual(c1.status, 200);
+    assert.strictEqual(c1.data.brand.title, "智答 ZhiDa", "config 原样 title");
+    assert.strictEqual(c1.data.brand.subtitle, "AI 问答", "config 原样 subtitle");
+    const p2 = await adminFetch("PUT", "/api/config", { brand: { title: "  ", subtitle: "" } }, adminTok);
+    assert.strictEqual(p2.status, 200, "空串可保存（= 恢复默认）");
+    const s2 = await api("GET", "/api/status");
+    assert.deepStrictEqual(s2.data.brand, { title: "EchoAnswer", subtitle: "回响答" }, "留空 = 恢复默认（brandOf 回退）");
+    assert.strictEqual((await adminFetch("PUT", "/api/config", { brand: { title: 123 } }, adminTok)).status, 400, "非字符串 title → 400");
+    assert.strictEqual((await adminFetch("PUT", "/api/config", { brand: "x" }, adminTok)).status, 400, "非对象 brand → 400");
+    assert.strictEqual((await adminFetch("PUT", "/api/config", { brand: { subtitle: "长".repeat(41) } }, adminTok)).status, 400, "超 40 字符 → 400");
+    const p3 = await adminFetch("PUT", "/api/config", { brand: { title: "EchoAnswer", subtitle: "回响答" } }, adminTok);
+    assert.strictEqual(p3.status, 200, "清理：恢复默认品牌");
+  });
+
   // ================= P8.49：/api/admin/security 安全监控 + IP 封禁 =================
   const rawReq = async (method, p, body, headers) => {
     const resp = await fetch(BASE + p, { method, headers: Object.assign({ "Content-Type": "application/json" }, headers || {}), body: body === undefined ? undefined : JSON.stringify(body) });

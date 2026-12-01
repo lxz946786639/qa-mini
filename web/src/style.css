@@ -667,6 +667,8 @@ body {
 .sys-proto-name { font-size: 12px; font-weight: 700; color: var(--text-dim); margin-bottom: 6px; }
 .sys-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .sys-row label { width: 240px; flex: none; font-size: 13px; color: var(--text-dim); }
+/* P8.115：品牌预览行（系统设置「品牌外观」） */
+.brand-preview { font-size: 15px; font-weight: 600; color: var(--text); background: var(--bg-soft); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; }
 /* P8.74/P8.75：系统设置表单行窄屏改「标签置顶居左 / 输入框满宽」（原 240px 固定标签致输入框仅 ~110px）；
 P8.75 修正：本块必须位于上方基础规则之后（P8.74 误置于前被同特异性覆盖，标签盒仍 240px 居中） */
 @media (max-width: 720px) {

@@ -9,6 +9,7 @@ import { useAuthStore } from "../stores/auth";
 import { useSessionsStore, RecordView, SessionView } from "../stores/sessions";
 import { useSse } from "../composables/useSse";
 import { useTheme } from "../composables/useTheme";
+import { useBrand } from "../composables/useBrand";
 import { Menu, Sunny, Moon, Plus, Close, MoreFilled, Headset, SetUp, Setting, Microphone, EditPen, CopyDocument, RefreshRight, Delete, VideoPause, Check, ChatDotRound, Fold, Expand, Share, Lock, ArrowDown, ArrowRight, User, SwitchButton, View } from "@element-plus/icons-vue";
 import { useMic } from "../composables/useMic";
 import { renderMarkdown } from "../utils/markdown";
@@ -21,6 +22,7 @@ const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
 const sess = useSessionsStore();
+const { brand, loadBrand } = useBrand(); // P8.115：系统品牌（顶栏标题 + 页签标题）
 
 // P8.52：顶栏品牌位（左上角 Logo）点击 = 刷新本页（替代原跳首屏 router-link）
 function reloadPage() { window.location.reload(); }
@@ -753,6 +755,7 @@ async function onLogout() {
 }
 
 onMounted(async () => {
+  loadBrand(); // P8.115：系统品牌（/api/status 公开字段；失败 = 内置默认）
   await auth.me(); // P8.37：主体确认后再做入口门控判断（匿名自动跳登录依赖准确身份）
   await loadAgent();
   // P8.104：录音最长时间（config.asr.max_record_seconds，/api/status 公开字段）
@@ -789,7 +792,7 @@ onBeforeUnmount(() => {
         <span class="brand" role="button" tabindex="0" title="刷新本页" @click="reloadPage" @keydown.enter.prevent="reloadPage" @keydown.space.prevent="reloadPage">
           <span class="ws-brand-logo" v-html="LOGO_SVG"></span>
           <!-- P8.15：品牌位直接显示当前智能体名称（替代「回响答」+ 原智能体徽章） -->
-          <span class="brand-text">EchoAnswer<em class="brand-agent"> · {{ agentName }}</em></span>
+          <span class="brand-text">{{ brand.title }}<em class="brand-agent"> · {{ agentName }}</em></span>
         </span>
         <span v-if="runningCount > 0" class="nav-sep" aria-hidden="true"></span>
         <span v-if="runningCount > 0" class="ws-active-pill" title="在途问答">生成中 {{ runningCount }}</span>

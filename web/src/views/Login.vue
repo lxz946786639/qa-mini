@@ -6,6 +6,7 @@ import { ElMessage } from "element-plus";
 import { useAuthStore } from "../stores/auth";
 import { ApiNetworkError } from "../api";
 import { LOGO_SVG } from "../utils/brandLogo";
+import { useBrand } from "../composables/useBrand";
 import { Back } from "@element-plus/icons-vue";
 import AdminBootstrap from "../components/AdminBootstrap.vue";
 
@@ -14,6 +15,7 @@ import AdminBootstrap from "../components/AdminBootstrap.vue";
 const router = useRouter();
 const route = useRoute();
 const auth = useAuthStore();
+const { brand, loadBrand } = useBrand(); // P8.115：系统品牌（登录页品牌行 + 页签标题）
 
 const tab = ref("code");
 const username = ref("");
@@ -104,6 +106,7 @@ async function onBootstrapDone() {
 }
 
 onMounted(async () => {
+  loadBrand(); // P8.115：系统品牌（与下方 admin_set 同源 /api/status，独立拉取互不影响）
   if (auth.loaded && auth.isAuthed) return router.replace(backTarget());
   try {
     const r = await fetch("/api/status");
@@ -118,7 +121,7 @@ onMounted(async () => {
     <div class="login-card">
       <div class="login-brand">
         <span class="adm-brand-logo" v-html="LOGO_SVG"></span>
-        <span>EchoAnswer · 回响答</span>
+        <span>{{ brand.title }} · {{ brand.subtitle }}</span>
       </div>
       <template v-if="adminSet === false">
         <h2>初始化管理账号（首次使用）</h2>
