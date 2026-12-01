@@ -1,6 +1,0 @@
-P8.115 系统品牌自定义（系统设置「品牌外观」，全局生效）
-
-- config.brand（title 主标题默认 EchoAnswer / subtitle 副标题默认 回响答，字符串 ≤40，PUT /api/config 深合并 + validateConfig 400；留空 = 恢复默认）
-- GET /api/status 增公开字段 brand（brandOf 解析空值回退内置默认）
-- 前端 utils/brand.ts + composables/useBrand.ts（/api/status 拉取 + document.title 同步）；五处品牌位去硬编码：首屏导航/Hero/页脚、工作区顶栏「主标题 · 智能体名」、登录页「主标题 · 副标题」、控制台侧栏「副标题 · 控制台」+ 浏览器页签标题；系统设置增「品牌外观」页签（≤40 输入 + 实时预览 + 留空=默认提示，独立保存）
-- e2e 新增 p8.115（183 → 184 全绿）+ 数据层 50 全绿；doc/01 §7/§8/§10、doc/02 §1/§5、README 同步；APP_VERSION 156 → 157
