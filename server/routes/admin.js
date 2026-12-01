@@ -564,32 +564,80 @@ function register(router, ctx) {
   // ---- 仪表盘统计（管理 · P8.48）----
   // GET /api/admin/stats?days=7[&fresh=1]：访问/提问/活跃/运行多维聚合（无 DDL，纯查询，时间桶 localtime）；
   // 30s TTL 缓存（延迟 ≤30s；fresh=1 强制重算——手动刷新/测试用）；days 缺省 7，非整数或 <1 → 400，>90 截断 90
-  const statsCache = new Map(); // days → { ts, data }
+  // P8.114：自定义日期区间 from/to（本地 YYYY-MM-DD，须成对；from ≤ to ≤ 今天，跨度 ≤90 天，违反 → 400）——
+  // 与 days 互斥（提供 from/to 时 days 忽略），响应恒带 from/to 窗口端点（本地日期串）
+  const statsCache = new Map(); // "d:<days>" | "r:<from>|<to>" → { ts, data }
   const STATS_TTL_MS = 30000;
+  const parseLocalDay = (s) => {
+    if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+    const y = Number(s.slice(0, 4)), m = Number(s.slice(5, 7)), d = Number(s.slice(8, 10));
+    const dt = new Date(y, m - 1, d);
+    return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d ? dt : null;
+  };
+  const localDateOf = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   router.exact("GET", "/api/admin/stats", (req, res, ctx_, urlObj) => {
     if (admin401(req, urlObj, res)) return Promise.resolve();
-    let days = 7;
-    const rawDays = urlObj.searchParams.get("days");
-    if (rawDays !== null && rawDays !== "") {
-      if (!/^\d+$/.test(rawDays) || Number(rawDays) < 1) {
-        sendJSON(res, 400, { ok: false, detail: "days 参数必须是 >=1 的整数" });
+    let days = 7, toIso = null, fromLabel, toLabel, start, cacheKey;
+    const rawFrom = urlObj.searchParams.get("from");
+    const rawTo = urlObj.searchParams.get("to");
+    if (rawFrom !== null || rawTo !== null) {
+      // P8.114：自定义日期区间（from/to 成对，本地时区）
+      if (rawFrom === null || rawTo === null || rawFrom === "" || rawTo === "") {
+        sendJSON(res, 400, { ok: false, detail: "from/to 须成对提供（YYYY-MM-DD，服务器本地时区）" });
         return Promise.resolve();
       }
-      days = Math.min(Number(rawDays), 90);
+      const fd = parseLocalDay(rawFrom), td = parseLocalDay(rawTo);
+      if (!fd || !td) {
+        sendJSON(res, 400, { ok: false, detail: "from/to 须为合法日期（YYYY-MM-DD）" });
+        return Promise.resolve();
+      }
+      const todayL = new Date();
+      todayL.setHours(0, 0, 0, 0);
+      if (td.getTime() > todayL.getTime()) {
+        sendJSON(res, 400, { ok: false, detail: "to 不能晚于今天（本地时区）" });
+        return Promise.resolve();
+      }
+      if (fd.getTime() > td.getTime()) {
+        sendJSON(res, 400, { ok: false, detail: "from 不能晚于 to" });
+        return Promise.resolve();
+      }
+      const span = Math.round((td.getTime() - fd.getTime()) / 86400000) + 1;
+      if (span > 90) {
+        sendJSON(res, 400, { ok: false, detail: "区间跨度不能超过 90 天" });
+        return Promise.resolve();
+      }
+      days = span;
+      start = fd;
+      toIso = new Date(td.getTime() + 86400000).toISOString();
+      fromLabel = localDateOf(fd);
+      toLabel = localDateOf(td);
+      cacheKey = "r:" + fromLabel + "|" + toLabel;
+    } else {
+      const rawDays = urlObj.searchParams.get("days");
+      if (rawDays !== null && rawDays !== "") {
+        if (!/^\d+$/.test(rawDays) || Number(rawDays) < 1) {
+          sendJSON(res, 400, { ok: false, detail: "days 参数必须是 >=1 的整数" });
+          return Promise.resolve();
+        }
+        days = Math.min(Number(rawDays), 90);
+      }
+      // 窗口起点：本地今天 0 点 − (days−1) 天
+      start = new Date();
+      start.setHours(0, 0, 0, 0);
+      start.setDate(start.getDate() - (days - 1));
+      fromLabel = localDateOf(start);
+      toLabel = localDateOf(new Date());
+      cacheKey = "d:" + days;
     }
+    const fromIso = start.toISOString();
     const now = Date.now();
     const fresh = urlObj.searchParams.get("fresh") === "1";
-    const hit = fresh ? undefined : statsCache.get(days);
+    const hit = fresh ? undefined : statsCache.get(cacheKey);
     if (hit && now - hit.ts < STATS_TTL_MS) {
       sendJSON(res, 200, Object.assign({ cached: true }, hit.data));
       return Promise.resolve();
     }
-    // 窗口起点：本地今天 0 点 − (days−1) 天（ISO UTC 字符串）
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    start.setDate(start.getDate() - (days - 1));
-    const fromIso = start.toISOString();
-    const raw = ctx_.store.getDashboardStats(fromIso);
+    const raw = ctx_.store.getDashboardStats(fromIso, toIso);
     const roleById = new Map(raw.userRoles);
     const agentById = new Map(raw.agents);
     const localDate = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -661,6 +709,8 @@ function register(router, ctx) {
     const data = {
       ok: true,
       days,
+      from: fromLabel, // P8.114：窗口端点（本地日期串；days 模式 = 今日起算）
+      to: toLabel,
       generated_at: new Date(now).toISOString(),
       summary: {
         records_total: raw.totals.records_total,
@@ -684,7 +734,7 @@ function register(router, ctx) {
       protocols,
       errors
     };
-    statsCache.set(days, { ts: now, data });
+    statsCache.set(cacheKey, { ts: now, data });
     sendJSON(res, 200, data);
     return Promise.resolve();
   });

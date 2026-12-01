@@ -193,7 +193,7 @@ EchoScribe：「开始识别」实时显示中间识别 →「停止识别」定
 | GET/POST | `/api/admin/agents` | 智能体列表（含停用）/ 创建 `{code, name, protocol?, config?, allow_anon?, allow_code?, allow_user?, anon_window?}`（…anon_window = P8.93 匿名开放时段 `{start?, end?, dayStart?, dayEnd?}`（本地日期/时间；null = 永久开放；区间倒挂/时段倒挂/成对缺失 → 400；每智能体一个协议，存 agent_configs；P8.8 访问控制三开关，默认全放行；**P8.81 身份字段必填**：ragflow.chat_id / openai.model / dify.api_key 留空 → 400 指明字段，协议切换旧协议字段作废重验；列表返回 `config_status`（逐身份字段 custom/global/none）+ `config_complete`，api_key 掩码「…已设置」，保存回传该值 = 保留原值（哨兵）） |
 | PATCH | `/api/admin/agents/:code` | 智能体修改 `{name?, description?, icon?, enabled?, sort?, protocol?, config?, allow_anon?, allow_code?, allow_user?, anon_window?}`（…anon_window 同创建：null = 永久开放；P8.8 三开关 = 匿名/访问码/普通用户放行，admin 恒可用，允许匿名 = 超集；协议/配置变更清空该智能体会话后端会话 ID；**P8.81** config 哨兵「…已设置」= 保留原值，空串 = 清空回退全局，缺省键 = 保留） |
 | GET | `/api/admin/audit` | 审计日志（管理操作留痕；`?limit=&offset=` 分页，默认 100 上限 500） |
-| GET | `/api/admin/stats?days=7&fresh=1` | **仪表盘统计（P8.48）**：访问/提问/活跃/运行多维聚合（每日×身份提问与成功率、每日登录/新建会话、近 7 天按小时活跃、智能体/协议维度、错误 Top8、总量与实时运行情况；**P8.50** agents 行新增 `icon` 字段（仪表盘智能体排行展示用））；`days` 1–90 缺省 7（非整数或 <1 → 400，>90 截断），`fresh=1` 强制重算（缺省 30s 缓存）；仅 admin |
+| GET | `/api/admin/stats?days=7&fresh=1` | **仪表盘统计（P8.48）**：访问/提问/活跃/运行多维聚合（每日×身份提问与成功率、每日登录/新建会话、近 7 天按小时活跃、智能体/协议维度、错误 Top8、总量与实时运行情况；**P8.50** agents 行新增 `icon` 字段（仪表盘智能体排行展示用）；**P8.114** 自定义日期区间 `from`/`to`（本地 YYYY-MM-DD 须成对、from ≤ to ≤ 今天、跨度 ≤90 天，违反 → 400）与 `days` 互斥（提供 from/to 时忽略 days），响应 `days` = 跨度并回显 `from`/`to` 窗口端点）；`days` 1–90 缺省 7（非整数或 <1 → 400，>90 截断），`fresh=1` 强制重算（缺省 30s 缓存，缓存键按区间）；仅 admin |
 | GET | `/api/admin/security?days=7&fresh=1` | **安全监控总览（P8.49）**：24h 登录成功/失败 + 提问分桶 + 逐日聚合 + 风险告警（登录爆破 ≥5 高危 / ≥3 关注、提问高频、错误激增）+ Top IP（近 7 天审计 ∪ 近 24h 提问）+ 封禁（生效 + 近 7 天过期）+ 最近 20 安全事件；`days` 1–90 缺省 7，`fresh=1` 强制重算（缺省 30s 缓存）；仅 admin |
 | GET | `/api/admin/security/events?limit=&offset=` | **安全事件流（P8.49）**：账号/管理员/访问码登录与失败、一键踢出、IP 封禁/解封/自动封禁 留痕；`limit` 1–500 缺省 100 |
 | GET | `/api/admin/security/bans` | **封禁列表（P8.49）**：生效 + 近 7 天过期（原因/操作人/到期/生效标记） |
@@ -306,7 +306,7 @@ npm test           # node tests/run_tests.js
   覆盖 SSE 全事件流 / 思考区 / 引用 / cumulative + ##0$$ / 404 回退 / 建会话 /
   error 事件 / 401 / 空回答 / 慢速流 / 静默流 等形态，及 ASR 的
   `/health` / `/v1/models` / transcriptions / chat 回退路径。
-- `tests/run_tests.js`：**174 项**断言 —— 协议客户端单测（含超时/取消/错误）+ **P8.81 配置体系重构**（三层优先级 / 身份字段必填 400 / 智能体级测试端点 / v8 回填行为保持）+ **全局级连接探测（mode=global）** +
+- `tests/run_tests.js`：**183 项**断言 —— 协议客户端单测（含超时/取消/错误）+ **P8.81 配置体系重构**（三层优先级 / 身份字段必填 400 / 智能体级测试端点 / v8 回填行为保持）+ **全局级连接探测（mode=global）** +
   真实 server 全链路（会话迁移/创建/CRUD/token 重生成/删除保护、push
   token+session_id 校验与兼容、chat session_id 必填、四协议链路、双客户端
   广播含 session_id、配置深合并落盘、跨会话历史合并、stall/黑洞/拒绝、
@@ -316,6 +316,7 @@ npm test           # node tests/run_tests.js
   CRUD）、审计日志留痕（含访问码登录/登出 + 设备指纹，P8.29）、最后 active 管理员守护、访问码失效吊销 cookie、
   **P8.33/P8.35 访问控制**（在线列表设备 + IP 分组 / 踢出 evicted + 断流 / 冷却期探针 + 重建长连接 403 / 码会话吊销 / 管理员不可踢 / 离线 404 / 审计 access.kick / **P8.35** 访问码·用户会话无长连接在线 / 会话踢出吊销 cookie 无冷却 / 管理员会话 400 / 已吊销 404）、
   **P8.48 仪表盘统计**（GET /api/admin/stats 鉴权 401 / days 缺省 7·999 截断 90·0→400 / 四主体分桶聚合差值法 + 协议·智能体维度 + 错误注入）、
+  **P8.114 仪表盘自定义日期区间**（from/to 仅单参·格式非法·不可能日期·from>to·to 在未来·跨度 91 天 → 400 / days=跨度·from·to 回显·daily 起止 / 单日窗口上界恒等法）、
   **P8.49 安全监控**（/api/admin/security 鉴权 401 / days 边界 / 手动封禁 XFF 假 IP → 公开 API 403 拦截 + admin 豁免 + 非法 400 / 重复 409 / 解封 200→404 幂等 / 10 次登录爆破自动封禁 + 再登录 403 + 审计 security.auto_ban / 安全事件流动作集合与分页）、
   **P8.85 可信反代客户端 IP**（trusted_proxies：可信对端采信 XFF / 多跳自右向左跳过可信跳 / 无 XFF 回落 remoteAddress / 非可信对端忽略 XFF 防伪造 / 非法值 400）、
   **ASR 语音输入**：全链路/未配置/非 WAV/404 回退/上游 500/动态上限 413（随 max_record_seconds）/

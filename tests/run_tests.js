@@ -2964,6 +2964,42 @@ const REF_FOOTER = "\n\n---\n**参考来源**：文档A.pdf";
     assert.ok(a.summary.uptime_s >= 0, "uptime");
     assert.ok(a.summary.online.sse >= 0 && a.summary.online.auth_sessions >= 0 && a.summary.online.groups >= 0, "online 形状");
   });
+  await test("p8.114: /api/admin/stats 自定义日期区间 from/to（校验 + 上界）", async () => {
+    const dayStr = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    const today = new Date();
+    const y = new Date(today); y.setDate(y.getDate() - 1);
+    const t3 = new Date(today); t3.setDate(t3.getDate() - 2);
+    const todayS = dayStr(today), yS = dayStr(y), t3S = dayStr(t3);
+    assert.strictEqual((await adminFetch("GET", "/api/admin/stats?from=" + todayS + "&fresh=1", undefined, adminTok)).status, 400, "仅 from → 400");
+    assert.strictEqual((await adminFetch("GET", "/api/admin/stats?to=" + todayS + "&fresh=1", undefined, adminTok)).status, 400, "仅 to → 400");
+    assert.strictEqual((await adminFetch("GET", "/api/admin/stats?from=2026%2F12%2F01&to=" + todayS + "&fresh=1", undefined, adminTok)).status, 400, "格式非法 → 400");
+    assert.strictEqual((await adminFetch("GET", "/api/admin/stats?from=2026-02-30&to=2026-03-01&fresh=1", undefined, adminTok)).status, 400, "不可能日期 → 400");
+    assert.strictEqual((await adminFetch("GET", "/api/admin/stats?from=" + todayS + "&to=" + yS + "&fresh=1", undefined, adminTok)).status, 400, "from > to → 400");
+    const tmr = new Date(today); tmr.setDate(tmr.getDate() + 1);
+    assert.strictEqual((await adminFetch("GET", "/api/admin/stats?from=" + todayS + "&to=" + dayStr(tmr) + "&fresh=1", undefined, adminTok)).status, 400, "to 在未来 → 400");
+    const old90 = new Date(today); old90.setDate(old90.getDate() - 90);
+    assert.strictEqual((await adminFetch("GET", "/api/admin/stats?from=" + dayStr(old90) + "&to=" + todayS + "&fresh=1", undefined, adminTok)).status, 400, "跨度 91 天 → 400");
+    const r3 = await adminFetch("GET", "/api/admin/stats?from=" + t3S + "&to=" + todayS + "&fresh=1", undefined, adminTok);
+    assert.strictEqual(r3.status, 200, "自定义区间 200");
+    assert.strictEqual(r3.data.days, 3, "days = 3");
+    assert.strictEqual(r3.data.from, t3S, "from 回显");
+    assert.strictEqual(r3.data.to, todayS, "to 回显");
+    assert.strictEqual(r3.data.daily.length, 3, "daily 3 天");
+    assert.strictEqual(r3.data.daily[0].date, t3S, "daily 起 = from");
+    assert.strictEqual(r3.data.daily[2].date, todayS, "daily 止 = to");
+    // 上界：单日窗口 = 今天 → records_range == records_today
+    const rT = await adminFetch("GET", "/api/admin/stats?from=" + todayS + "&to=" + todayS + "&fresh=1", undefined, adminTok);
+    assert.strictEqual(rT.status, 200);
+    assert.strictEqual(rT.data.days, 1, "单日 days=1");
+    assert.strictEqual(rT.data.summary.records_range, rT.data.summary.records_today, "单日窗口 = 今日");
+    // 上界：单日窗口 = 昨天 → 与 days=30 的昨日行一致（今日记录被上界排除）
+    const r30 = await adminFetch("GET", "/api/admin/stats?days=30&fresh=1", undefined, adminTok);
+    const yRow = r30.data.daily.find((x) => x.date === yS) || { total: 0 };
+    const rY = await adminFetch("GET", "/api/admin/stats?from=" + yS + "&to=" + yS + "&fresh=1", undefined, adminTok);
+    assert.strictEqual(rY.status, 200, "昨日单日窗口 200");
+    assert.strictEqual(rY.data.summary.records_range, yRow.total, "上界排除今日");
+    assert.strictEqual(rY.data.protocols.reduce((s, x) => s + x.questions, 0), yRow.total, "协议窗口合计一致");
+  });
 
   // ================= P8.49：/api/admin/security 安全监控 + IP 封禁 =================
   const rawReq = async (method, p, body, headers) => {

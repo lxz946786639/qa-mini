@@ -18,7 +18,7 @@ interface DayRow { date: string; total: number; ok: number; err: number; admin: 
 interface AgentRow { id: string; code: string; name: string; icon?: string; questions: number; ok: number; err: number; rate_pct: number; avg_duration_s: number; last_active: string | null; }
 interface ProtoRow { name: string; questions: number; ok: number; err: number; rate_pct: number; avg_duration_s: number; enabled: boolean; }
 interface StatsData {
-  ok: boolean; days: number; generated_at: string;
+  ok: boolean; days: number; from?: string | null; to?: string | null; generated_at: string;
   summary: {
     records_total: number; records_today: number; records_today_prev: number; records_range: number;
     sessions_total: number; sessions_range: number; users_active: number; codes_active: number; agents_total: number;
@@ -35,7 +35,10 @@ interface StatsData {
 const PROTO_NAMES: Record<string, string> = { openai: "OpenAI 兼容", dify: "编排引擎", generic: "第三方通用", ragflow: "知识引擎" };
 
 const { lightTheme } = useTheme();
-const days = ref(7);
+// P8.114：统计窗口 = 固定近 N 天 或 自定义日期区间（from/to 本地日期，≤90 天）
+type RangeSel = "7" | "14" | "30" | "custom";
+const rangeSel = ref<RangeSel>("7");
+const customRange = ref<[string, string] | null>(null);
 const auto = ref(true);
 const ident = ref("all"); // 提问趋势身份筛选：all / admin / user / code / anon
 const loading = ref(false);
@@ -48,11 +51,36 @@ const elVisit = ref<HTMLDivElement | null>(null);
 let charts: Record<string, Chart> = {};
 let timer: number | null = null;
 
+function localDayStr(d: Date): string {
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+function defaultCustomRange(): [string, string] {
+  const t = new Date();
+  const f = new Date();
+  f.setDate(f.getDate() - 6);
+  return [localDayStr(f), localDayStr(t)];
+}
+// P8.114：自定义区间禁用「今天之后」与「90 天跨度之外」的日期
+function disableDate(t: Date): boolean {
+  const max = new Date();
+  max.setHours(23, 59, 59, 999);
+  const min = new Date();
+  min.setHours(0, 0, 0, 0);
+  min.setDate(min.getDate() - 89);
+  return t.getTime() < min.getTime() || t.getTime() > max.getTime();
+}
 async function load(fresh = false) {
   loading.value = true;
   error.value = "";
   try {
-    const r = await fetch("/api/admin/stats?days=" + days.value + (fresh ? "&fresh=1" : ""), { headers: { Accept: "application/json" } });
+    let qs: string;
+    if (rangeSel.value === "custom") {
+      if (!customRange.value || customRange.value.length !== 2) customRange.value = defaultCustomRange();
+      qs = "from=" + customRange.value[0] + "&to=" + customRange.value[1];
+    } else {
+      qs = "days=" + rangeSel.value;
+    }
+    const r = await fetch("/api/admin/stats?" + qs + (fresh ? "&fresh=1" : ""), { headers: { Accept: "application/json" } });
     if (!r.ok) throw new Error("HTTP " + r.status);
     data.value = (await r.json()) as StatsData;
   } catch (e) {
@@ -79,6 +107,13 @@ const ratePct = computed(() => {
   if (!data.value || !data.value.summary.records_range) return null;
   return Math.round((100 - data.value.summary.error_rate_range_pct) * 10) / 10;
 });
+// P8.114：窗口标签——固定档「近 N 天」/ 自定义「from ~ to（N 天）」
+const rangeLabel = computed(() => {
+  const d = data.value;
+  if (!d) return "";
+  if (rangeSel.value === "custom" && d.from && d.to) return d.from + " ~ " + d.to + "（" + d.days + " 天）";
+  return "近 " + d.days + " 天";
+});
 const kpis = computed<Kpi[]>(() => {
   if (!data.value) return [];
   const s = data.value.summary;
@@ -99,7 +134,7 @@ const kpis = computed<Kpi[]>(() => {
   // 在线访客（实时）
   out.push({ k: "在线访客", v: String(online), sub: "实时 · 会话 " + s.online.auth_sessions + " · SSE " + s.online.sse });
   // 期间提问
-  out.push({ k: "期间提问", v: String(s.records_range), unit: "次", sub: "近 " + data.value.days + " 天 · 新建会话 " + s.sessions_range });
+  out.push({ k: "期间提问", v: String(s.records_range), unit: "次", sub: "期间 " + data.value.days + " 天 · 新建会话 " + s.sessions_range });
   // 成功率
   if (ratePct.value !== null) {
     const bad = s.error_rate_range_pct > 10;
@@ -245,7 +280,16 @@ function startTimer() {
 function stopTimer() {
   if (timer !== null) { window.clearInterval(timer); timer = null; }
 }
-watch(days, load);
+watch(rangeSel, (v) => {
+  if (v === "custom" && (!customRange.value || customRange.value.length !== 2)) {
+    customRange.value = defaultCustomRange(); // 首次进入：默认近 7 天（customRange watcher 触发加载）
+    return;
+  }
+  load();
+});
+watch(customRange, (v) => {
+  if (rangeSel.value === "custom" && v && v.length === 2) load();
+});
 watch(ident, () => { if (data.value) renderOne("trend", elTrend.value, trendOption()); });
 watch([lightTheme, data], () => { if (data.value) renderAll(); }, { flush: "post" });
 watch(auto, startTimer);
@@ -260,10 +304,14 @@ onBeforeUnmount(() => {
 <template>
   <div class="dash" v-loading="loading && !data">
     <div class="dash-bar">
-      <el-radio-group v-model="days" size="small">
-        <el-radio-button :value="7">近 7 天</el-radio-button>
-        <el-radio-button :value="14">近 14 天</el-radio-button>
-        <el-radio-button :value="30">近 30 天</el-radio-button>
+      <el-radio-group v-model="rangeSel" size="small">
+        <el-radio-button value="7">近 7 天</el-radio-button>
+        <el-radio-button value="14">近 14 天</el-radio-button>
+        <el-radio-button value="30">近 30 天</el-radio-button>
+        <el-radio-button value="custom">自定义</el-radio-button>
+        <el-date-picker v-if="rangeSel === 'custom'" v-model="customRange" type="daterange"
+          value-format="YYYY-MM-DD" size="small" start-placeholder="开始日期" end-placeholder="结束日期"
+          :disabled-date="disableDate" style="width: 250px" />
       </el-radio-group>
       <div class="dash-bar-r">
         <el-switch v-model="auto" size="small" />
@@ -298,7 +346,7 @@ onBeforeUnmount(() => {
         <div class="panel">
           <div class="panel-h">
             <span class="panel-t">提问趋势</span>
-            <span class="panel-sub">近 {{ data.days }} 天</span>
+            <span class="panel-sub">{{ rangeLabel }}</span>
             <span class="panel-sub rate-chip" v-if="ratePct !== null">成功率 {{ ratePct.toFixed(1) }}%</span>
             <div class="seg">
               <button v-for="opt in IDENTS" :key="opt[0]" type="button" class="seg-i"
@@ -411,7 +459,7 @@ onBeforeUnmount(() => {
         <div class="panel">
           <div class="panel-h">
             <span class="panel-t">系统异常</span>
-            <span class="panel-sub">近 {{ data.days }} 天</span>
+            <span class="panel-sub">{{ rangeLabel }}</span>
           </div>
           <div class="err-ok" v-if="totalErr === 0">
             <el-icon :size="34" class="err-ok-ic"><CircleCheck /></el-icon>
@@ -440,7 +488,7 @@ onBeforeUnmount(() => {
       <div class="panel" v-if="!emptyAgents">
         <div class="panel-h">
           <span class="panel-t">智能体明细</span>
-          <span class="panel-sub">近 {{ data.days }} 天 · 全部有提问记录的智能体</span>
+          <span class="panel-sub">{{ rangeLabel }} · 全部有提问记录的智能体</span>
         </div>
         <el-table :data="data.agents" size="small" class="dash-table">
           <el-table-column prop="name" label="智能体" min-width="110" show-overflow-tooltip />
