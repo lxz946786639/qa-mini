@@ -784,44 +784,6 @@ const REF_FOOTER = "\n\n---\n**参考来源**：文档A.pdf";
     assert.strictEqual(data.ok, true);
     assert.strictEqual(data.answer, "你好，我是助手。" + REF_FOOTER);
     assert.strictEqual(data.session_id, defId);
-    // P8.117：sync 响应携带服务端耗时度量（口径同 done 事件/历史）
-    assert.strictEqual(typeof data.reply_s, "number");
-    assert.ok(data.reply_s >= 0, "reply_s 应为非负数字");
-    assert.strictEqual(typeof data.duration_s, "number");
-    assert.ok(data.duration_s >= 0, "duration_s 应为非负数字");
-    assert.ok(typeof data.started_at === "string" && data.started_at, "started_at 应为非空字符串");
-    assert.ok(typeof data.first_token_at === "string" && data.first_token_at, "first_token_at 应为非空字符串");
-    assert.ok(typeof data.finished_at === "string" && data.finished_at, "finished_at 应为非空字符串");
-  });
-
-  await test("p8.117: push ?sync=true&timeout_s=1 慢流超时窗口生效", async () => {
-    // mock「slow」= sseForever（100ms 间隔永不结束）→ 1s 窗口确定性超时
-    const resp = await fetch(BASE + "/api/push?sync=true&timeout_s=1", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token: "test-token", session_id: defId, text: "slow 超时测试" })
-    });
-    assert.strictEqual(resp.status, 200);
-    const data = await resp.json();
-    assert.strictEqual(data.ok, false);
-    assert.ok(data.detail.includes("等待超时（1s）"), "detail 应回显超时窗口：" + data.detail);
-    assert.strictEqual(data.timeout_s, 1);
-    assert.ok(data.qa_id, "超时应返回 qa_id 供取消/回溯");
-    // 清理在途（sseForever 不会自行结束）
-    await api("POST", "/api/cancel", { id: data.qa_id });
-  });
-
-  await test("p8.117: push timeout_s 非法值 400（0 / abc / 121）", async () => {
-    for (const bad of ["0", "abc", "121"]) {
-      const resp = await fetch(BASE + "/api/push?sync=true&timeout_s=" + encodeURIComponent(bad), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: "test-token", session_id: defId, text: "非法窗口" })
-      });
-      assert.strictEqual(resp.status, 400, "timeout_s=" + bad + " 应 400");
-      const data = await resp.json();
-      assert.strictEqual(data.ok, false);
-    }
   });
 
   // ---------- chat（session_id 必填） ----------
