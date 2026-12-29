@@ -86,8 +86,10 @@ qa_enabled = false          # 必须是推送模式（问答模式下 EchoScribe
 - token / 会话ID 在网页「**会话设置**」中查看与复制（含可直接粘贴的
   echoscribe.toml 片段）；重生成 token 后需同步更新 EchoScribe 的 body。
 - 默认 202 立即返回（EchoScribe 视为成功），答案经 /api/events 广播到网页。
-- 若希望 EchoScribe 同步拿到答案，用 `POST /api/push?sync=true`
-  （阻塞至完成，上限 28s，返回 `{ok, answer}`）。
+- 若希望同步拿到答案，用 `POST /api/push?sync=true`
+  （阻塞至完成，等待窗口缺省 28s、`?timeout_s=1-120` 可调，返回
+  `{ok, answer, detail, reply_s, duration_s, …}`；P8.117 起含服务端耗时度量，
+  三方接口自动化测试规格见 `doc/06`）。
 - 每个会话可独立选择协议（ragflow/dify/openai/generic）与是否「续接会话」
   （语音追问带上下文），还可在「会话设置」里单独配置该协议的 url/key 等字段
   （**会话级覆盖**；留空的字段使用「⚙ 设置」中的全局默认；修改后须
@@ -148,7 +150,7 @@ EchoScribe：「开始识别」实时显示中间识别 →「停止识别」定
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/api/push` | **EchoScribe 推送接口**。body=`{token, session_id?, text}`；token 定位会话（未知 401）；带 session_id 时校验一致（不匹配 400）；text 非空（否则 400）。默认 202 `{ok, qa_id, session_id}` 异步执行；`?sync=true` 阻塞至完成（上限 28s）返回 `{ok, answer, detail}`。**鉴权 = token 本身**（高熵随机凭证），开启访问码后也无需另带访问码 |
+| POST | `/api/push` | **EchoScribe 推送接口**。body=`{token, session_id?, text}`；token 定位会话（未知 401）；带 session_id 时校验一致（不匹配 400）；text 非空（否则 400）。默认 202 `{ok, qa_id, session_id}` 异步执行；`?sync=true` 阻塞至完成（`?timeout_s=1-120` 可配等待窗口秒数，缺省 28s；非法 400）返回 `{ok, answer, detail, qa_id, session_id, started_at, first_token_at, finished_at, reply_s, duration_s}`（**P8.117** 服务端耗时度量：reply_s = 首包耗时 / duration_s = 总耗时，无首包 = null；超时 200 `ok:false` + `timeout_s` 回显）；协议请求失败 500。**鉴权 = token 本身**（高熵随机凭证），开启访问码后也无需另带访问码；三方测试规格见 `doc/06` |
 | POST | `/api/chat` | 网页提问。body `{session_id, question, context?, source?}`（`source` = `web`（纯手打，缺省）/ `web_voice`（网页语音输入）；P8.111：`push` / `remote_audio` 仅由各自端点产生）→ 202 `{ok, qa_id, session_id}` |
 | POST | `/api/asr` | **网页语音输入**：请求体 = 原始 WAV 字节（16-bit PCM；上限随 `asr.max_record_seconds` 动态联动 `max(1MB, 秒×100KB)`，超限 413）→ 200 `{ok, text, duration_s}`（text = 识别文本；未识别到内容时为空字符串）。未配置 ASR 或非 WAV → 400；上游失败 → 502。权限同 `/api/chat`（查看级）；客户端断开即中止对 ASR 的上游请求 |
 | POST | `/api/asr/test` | ASR 服务**测试连接**（管理）。body `{asr?: {url?, api_key?, model?, language?, timeout?}}`（表单草稿，留空回退已存值）→ 200 `{ok, detail, models, health}`（`ok=false` 时 detail = 模型不在服务列表等警告）；未配置 → 400；不可达 → 502 |
@@ -306,7 +308,7 @@ npm test           # node tests/run_tests.js
   覆盖 SSE 全事件流 / 思考区 / 引用 / cumulative + ##0$$ / 404 回退 / 建会话 /
   error 事件 / 401 / 空回答 / 慢速流 / 静默流 等形态，及 ASR 的
   `/health` / `/v1/models` / transcriptions / chat 回退路径。
-- `tests/run_tests.js`：**184 项**断言 —— 协议客户端单测（含超时/取消/错误）+ **P8.81 配置体系重构**（三层优先级 / 身份字段必填 400 / 智能体级测试端点 / v8 回填行为保持）+ **全局级连接探测（mode=global）** +
+- `tests/run_tests.js`：**186 项**断言 —— 协议客户端单测（含超时/取消/错误）+ **P8.117 push sync 耗时字段与 timeout_s 窗口/非法值** + **P8.81 配置体系重构**（三层优先级 / 身份字段必填 400 / 智能体级测试端点 / v8 回填行为保持）+ **全局级连接探测（mode=global）** +
   真实 server 全链路（会话迁移/创建/CRUD/token 重生成/删除保护、push
   token+session_id 校验与兼容、chat session_id 必填、四协议链路、双客户端
   广播含 session_id、配置深合并落盘、跨会话历史合并、stall/黑洞/拒绝、
