@@ -33,6 +33,9 @@ export interface RecordView {
   started_at: string;
   finished_at: string | null;
   duration_s: number | null;
+  // P8.116 回复耗时（秒）= 首包延迟（first_token_at - started_at）；无首包（首包前失败/
+  // 空回答/立即取消）或 v10 迁移前的遗留记录 = null（页脚回退仅显示生成时长）
+  reply_s: number | null;
 }
 interface Detail {
   session: SessionView & { token?: string; protocol_config?: any };

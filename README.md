@@ -165,11 +165,11 @@ EchoScribe：「开始识别」实时显示中间识别 →「停止识别」定
 | POST | `/api/sessions/:id/protocol-test` | 会话级协议配置**测试连接**（管理）。body `{protocol?, config?}`（config = 表单草稿；**P8.81** 合并链 = 全局 ← 智能体 ← 草稿，与提问取值一致）→ 200 `{ok, detail}`（ok=false 时 detail = 失败原因，不回显密钥） |
 | POST | `/api/admin/protocol-test` | **智能体级测试连接（P8.81）**（管理）。body `{protocol, config?, agent_code?, mode?}`（config = 表单草稿，agent_code = 现有智能体；**P8.81 续 `mode="global"` = 全局级连接探测**：仅连接级配置，ragflow 测地址+Key、dify 测接口可达性（401/403 = 在线）、openai/generic 完整探测，身份级字段不覆盖——系统设置各卡「测试连接（全局配置）」）；同一三层合并链（智能体层仅测试协议 = 智能体协议时参与）+ 前置校验 → 200 `{ok, detail}` |
 | DELETE | `/api/sessions/:id/history/:qaId` | 删除单条问答记录（广播 `record_removed`，各浏览器同步移除）；无权限 401「您无权限删除（仅会话属主/管理员可删除）」（P8.79） |
-| GET | `/api/events` | SSE 广播（EventSource 自动重连）：连接即推 `sessions` 列表 → `qa_start`/`delta`/`done`（均带 session_id）/`sessions`（列表变更）/`session_reset`/`config`（**P8.33** 带 `?dev=` 设备指纹入在线注册表；踢出冷却期内 403 `evicted`） |
+| GET | `/api/events` | SSE 广播（EventSource 自动重连）：连接即推 `sessions` 列表 → `qa_start`/`delta`/`done`（均带 session_id；`done` 含 `duration_s` 生成时长 / `reply_s` 回复耗时，P8.116）/`sessions`（列表变更）/`session_reset`/`config`（**P8.33** 带 `?dev=` 设备指纹入在线注册表；踢出冷却期内 403 `evicted`） |
 | GET | `/api/events/check` | **P8.33 踢出探针** `?dev=`：仅回答本端 dev+IP 是否处于踢出冷却（无需主体；冷却期 403 `evicted`） |
 | POST | `/api/cancel` | `{id}` 取消在途问答（保留部分答案） |
 | POST | `/api/session/reset` | 全量重置（兼容旧接口：重置所有会话） |
-| GET | `/api/history` | 全部会话最近 100 条 Q&A 合并（新→旧，含 session_id） |
+| GET | `/api/history` | 全部会话最近 100 条 Q&A 合并（新→旧，含 session_id 与 `duration_s`/`reply_s` 生成时长/回复耗时，P8.116） |
 | GET | `/api/config` | 读取配置（协议级） |
 | PUT | `/api/config` | 修改配置（深合并 + 写盘 + 广播；port 变更需重启生效） |
 | GET | `/api/health` | 存活 / 会话数 / 在途 QA / 广播客户端数 / asr_configured |
@@ -247,7 +247,7 @@ EchoScribe：「开始识别」实时显示中间识别 →「停止识别」定
   管理密码未初始化时先显示「初始化管理账号」表单，初始化后直接以 admin 进入）+
   `/agents/:code` 工作区（P5：按智能体过滤的「我的会话」+ 流式问答卡片 + SSE 实时事件 +
   停止/复制（问题/答案）/删除/重新生成（确认，含错误卡；P8.79：无权限被拒时透传服务端原因「您无权限删除…」，不再通用「删除失败」）/ 输入框底部「停止」/ 上滑「↓ 最新」
-  浮钮 + 流式自动跟随 / 生成中实时秒数（P8.12 会话窗口交互对齐重构前）+ P8.14 卡片样式对齐旧版（问/答单卡 / 来源·协议胶囊徽章 / 「完成（N 字）」/ 图标化操作按钮 / 流式光标 / 发送纸飞机）；P7.2 布局对齐旧版 + P8.5/P8.6 满宽顶栏对齐首页
+  浮钮 + 流式自动跟随 / 生成中实时秒数（P8.12 会话窗口交互对齐重构前）+ P8.14 卡片样式对齐旧版（问/答单卡 / 来源·协议胶囊徽章 / 「完成（N 字） · 回复：X.Xs 生成：Y.Ys」（P8.116 回复耗时 = 首包延迟；无首包记录仅显示生成时长）/ 图标化操作按钮 / 流式光标 / 发送纸飞机）；P7.2 布局对齐旧版 + P8.5/P8.6 满宽顶栏对齐首页
   （官网同款 logo + 「EchoAnswer · 智能体名」左上角（P8.15）、右侧 = 显示/会话设置 ghost 按钮 +
   主题/控制台/用户名下拉「退出」，会话栏下移至顶栏之下，头部右缘 ☰ 收起为 44px 窄栏），
   左固定会话栏 252px + 主列滚动区/composer，卡片与输入框按 860/1180/铺满 同宽居中，

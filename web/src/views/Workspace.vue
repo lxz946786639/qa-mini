@@ -405,7 +405,7 @@ function onQaStart(d: any) {
     id: d.id, source: d.source || "web", question: d.question, answer: "", live: "",
     protocol: "", protocol_name: d.protocol_name || "", status: "running",
     ok: false, detail: "", started_at: new Date().toISOString(), finished_at: null,
-    duration_s: null, html: ""
+    duration_s: null, reply_s: null, html: ""
   });
   nextTick(() => scrollBottom(true));
 }
@@ -989,7 +989,9 @@ onBeforeUnmount(() => {
                   <span class="st" :class="c.ok ? 'st-ok' : 'st-err'">
                     <el-icon class="st-ic"><Check v-if="c.ok" /><Close v-else /></el-icon>
                     {{ c.detail || (c.ok ? '完成' : '失败') }}
-                    <template v-if="c.duration_s != null"> · {{ c.duration_s }}s</template>
+                    <!-- P8.116 回复耗时：首包延迟与生成时长分列；无首包（遗留记录/首包前失败/空回答）回退仅显示生成时长 -->
+                    <template v-if="c.reply_s != null && c.duration_s != null"> · 回复：{{ c.reply_s }}s 生成：{{ c.duration_s }}s</template>
+                    <template v-else-if="c.duration_s != null"> · {{ c.duration_s }}s</template>
                   </span>
                   <span class="st-btns">
                     <button v-if="c.ok && c.answer" class="st-btn" :class="{ copied: copiedKey === c.id + ':a' }" @click="copyA(c)">

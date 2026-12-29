@@ -33,8 +33,8 @@ EchoAnswer（回响答）：零依赖 Node.js + Vue3 前端（构建产物随仓
    语义见 doc/01 §4）。修改协议解析必须补充/更新 `tests/mock_backends.js`
    对应形态。
 7. **前端渲染先转义后解析**（防 XSS）：改 Markdown 渲染器不得破坏该顺序。
-8. 提交前必须跑 `npm test`（tests/run_tests.js，当前 176 项断言全绿，
-   含前端构建产物完整性护栏）+ `node tests/store_tests.js`（v2–v9 数据层 50 项）；
+8. 提交前必须跑 `npm test`（tests/run_tests.js，当前 184 项断言全绿，
+   含前端构建产物完整性护栏）+ `node tests/store_tests.js`（v2–v10 数据层 51 项）；
    测试用 `ECHOANSWER_DATA_DIR` 临时目录隔离，**不得写真实 data/ 目录**。
 9. **禁止使用 emoji 图标（P8.25）**：界面图标字形一律使用 UI 框架图标集
    （Element Plus 图标）或官网首页内联 SVG；智能体图标字段 `agents.icon` 存
@@ -91,8 +91,8 @@ lib/config.js    配置加载/深合并/校验 + protocolEnabled（P8.43 全局�
                  + P8.81 三层解析 resolveProtocolConfig（全局 ← 智能体（仅会话协议 = 智能体协议时
                  参与，PROTOCOL_FIELDS 过滤）← 会话，逐字段非空胜）+ 身份字段 IDENTITY_FIELDS/
                  PROTOCOL_FIELDS + 保存哨兵 AGENT_CFG_KEEP_SENTINEL（「…已设置」= 保留原值）
-lib/migrations.js v1→v2→v3→v4→v5→v6→v7→v8→v9 数据迁移（重命名/备份/播种/归属回填，user_version；v3 = agents 访问控制列；v4 = P8.10 管理员新建会话回填管理员私有桶，无 DDL；v5 = P8.29 audit_logs.user_agent；v6 = P8.40 users/access_codes.agent_scope 权限范围；v7 = P8.49 ip_bans IP 封禁表；v8 = P8.81 身份字段回填智能体 + 清全局（DB + config.json，先备份），无 DDL；v9 = P8.93 agents.anon_window 匿名开放时段列（JSON：start/end 本地日期 + dayStart/dayEnd 本地时间，NULL = 永久开放））
-lib/qa_runner.js 会话管理（SessionManager + QaRunner，会话隔离边界；P8.81 协议配置 = 三层解析 全局 ← 智能体（协议匹配门控）← 会话，前置校验按合并值）
+lib/migrations.js v1→v2→v3→v4→v5→v6→v7→v8→v9→v10 数据迁移（重命名/备份/播种/归属回填，user_version；v3 = agents 访问控制列；v4 = P8.10 管理员新建会话回填管理员私有桶，无 DDL；v5 = P8.29 audit_logs.user_agent；v6 = P8.40 users/access_codes.agent_scope 权限范围；v7 = P8.49 ip_bans IP 封禁表；v8 = P8.81 身份字段回填智能体 + 清全局（DB + config.json，先备份），无 DDL；v9 = P8.93 agents.anon_window 匿名开放时段列（JSON：start/end 本地日期 + dayStart/dayEnd 本地时间，NULL = 永久开放）；v10 = P8.116 records.first_token_at 首包时间戳列（回复耗时 = first_token_at - started_at；NULL = 无首包/遗留记录））
+lib/qa_runner.js 会话管理（SessionManager + QaRunner，会话隔离边界；P8.81 协议配置 = 三层解析 全局 ← 智能体（协议匹配门控）← 会话，前置校验按合并值；P8.116 首包时间戳 first_token_at + 回复耗时 reply_s 随 history/running/done 事件携带）
 lib/protocols/   四协议客户端（openai/dify/generic/ragflow），行为与 EchoScribe 对齐
 lib/sse.js       QaError（协议错误载体）
 lib/store.js     v2 数据层（唯一允许碰 data/ 库文件的模块；node:sqlite：
@@ -171,8 +171,8 @@ data/ config.json 运行时生成，不手工维护、不提交公开仓库（�
 
 ```bash
 node --check server.js server/*.js server/services/*.js server/routes/*.js lib/*.js   # 语法
-npm test                                        # 176 项断言全绿
-node tests/store_tests.js                       # 50 项数据层单测全绿
+npm test                                        # 184 项断言全绿
+node tests/store_tests.js                       # 51 项数据层单测全绿
 # 前端改动：cd web && npm run build（产物 dist/ 随仓库提交）后浏览器刷新；
 # 前端版本号：web/src/version.ts（APP_VERSION，首页页脚显示 EchoAnswer vNN）每次用户可见更新 +1；
 # server.js/lib 改动：重启 node server.js 后 curl /api/health

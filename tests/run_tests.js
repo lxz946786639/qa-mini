@@ -921,6 +921,9 @@ const REF_FOOTER = "\n\n---\n**参考来源**：文档A.pdf";
     assert.strictEqual(doneA.data.ok, true);
     assert.strictEqual(doneB.data.ok, true);
     assert.strictEqual(doneA.data.session_id, defId);
+    // P8.116：done 载荷含回复耗时 reply_s（有回答的 QA → number；mock 流式回答首包不晚于结束）
+    assert.ok(typeof doneA.data.reply_s === "number" && doneA.data.reply_s >= 0, "done 含 reply_s: " + JSON.stringify(doneA.data));
+    assert.ok(typeof doneB.data.reply_s === "number" && doneB.data.reply_s >= 0, "多端 done reply_s 一致");
     a.close();
     b.close();
   });
@@ -1490,14 +1493,20 @@ const REF_FOOTER = "\n\n---\n**参考来源**：文档A.pdf";
     const sids = new Set(items.map((h) => h.session_id));
     assert.ok(sids.size >= 3, "历史应来自多个会话: " + sids.size);
   });
-  await test("history: 生成时长 duration_s（含 DB 加载的历史）", async () => {
+  await test("history: 生成时长 duration_s + 回复耗时 reply_s（含 DB 加载的历史）", async () => {
     const r = await api("GET", "/api/history");
     const items = r.data.items;
     assert.ok(items.every((h) => typeof h.duration_s === "number" && h.duration_s >= 0), "完成记录均应含 duration_s");
+    // P8.116：reply_s = 首包延迟（first_token_at - started_at）；有回答必有首包（≤ 生成时长），空回答 = null
+    const replyOk = (h) => (h.answer
+      ? (typeof h.reply_s === "number" && h.reply_s >= 0 && h.reply_s <= h.duration_s)
+      : h.reply_s === null);
+    assert.ok(items.every(replyOk), "有回答记录 reply_s ∈ [0, duration_s]，空回答 reply_s = null");
     const sFull = await api("GET", "/api/sessions/" + defId);
     const hist = sFull.data.session.history || [];
     assert.ok(hist.length >= 1, "默认会话应有历史");
     assert.ok(hist.every((h) => typeof h.duration_s === "number" && h.duration_s >= 0), "DB 加载的历史含 duration_s");
+    assert.ok(hist.every(replyOk), "DB 加载的历史含 reply_s（有回答 = number，空回答 = null）");
   });
   await test("sessions: 列表按最新对话时间倒序", async () => {
     const c = await api("POST", "/api/sessions", { name: "排序测试" });
